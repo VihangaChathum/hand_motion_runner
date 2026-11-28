@@ -469,18 +469,23 @@ export class Game {
     this.lastDetection = detection;
 
     const isPlaying = gameStateManager.is(GameStates.PLAYING);
-    const ctrlState = this.gestureController.getState();
-    const currentLane = this.player ? this.player.targetLane : 0;
 
-    // 1. Update Tracking Panel Viewport & Telemetry
-    if (this.trackingPanel) {
-      this.trackingPanel.render(detection, ctrlState, currentLane);
-    }
-
-    // 2. Process Hand Gestures into Game Actions
+    // 1. Process Hand Gestures into 9-Square Grid and Actions
     if (isPlaying && this.inputManager.getMode() === ControlMode.HAND) {
       this.gestureController.process(detection, timestamp);
       this.gameHUD.updateTrackingStatus(this.gestureController.getState(), false);
+    } else {
+      // In menu/standby: also track 9-square position for live visual feedback
+      this.gestureController.process(detection, timestamp);
+    }
+
+    const ctrlState = this.gestureController.getState();
+    const currentLane = this.player ? this.player.targetLane : 0;
+    const activeSquare = this.gestureController.getActiveSquareInfo();
+
+    // 2. Update Tracking Panel Viewport, 9-Square Grid Overlay & Telemetry
+    if (this.trackingPanel) {
+      this.trackingPanel.render(detection, ctrlState, currentLane, activeSquare);
     }
   }
 

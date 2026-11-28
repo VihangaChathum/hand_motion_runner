@@ -214,6 +214,42 @@ console.log('\n--- Test Suite 3: GestureController & Rearming ---');
   }
   assert(controller.getState() === ControllerState.LOST,
     'Gracefully transitions to LOST state when hand disappears');
+
+  // 6. Test 9-Square Identification & Action Execution
+  const centerRes = controller.identifySquare(0.50, 0.50);
+  assert(centerRes.id === 'CENTER' && centerRes.row === 1 && centerRes.col === 1,
+    'Center square correctly identified as neutral position [1, 1]');
+
+  const leftRes = controller.identifySquare(0.25, 0.50);
+  assert(leftRes.id === 'LEFT' && leftRes.row === 1 && leftRes.col === 0,
+    'Left square correctly identified as [1, 0]');
+
+  const rightRes = controller.identifySquare(0.75, 0.50);
+  assert(rightRes.id === 'RIGHT' && rightRes.row === 1 && rightRes.col === 2,
+    'Right square correctly identified as [1, 2]');
+
+  const upRes = controller.identifySquare(0.50, 0.20);
+  assert(upRes.id === 'UP' && upRes.row === 0 && upRes.col === 1 && upRes.isJump,
+    'Up square correctly identified as jump [0, 1]');
+
+  const downRes = controller.identifySquare(0.50, 0.80);
+  assert(downRes.id === 'DOWN' && downRes.row === 2 && downRes.col === 1 && downRes.isSlide,
+    'Down square correctly identified as slide [2, 1]');
+
+  // Test that moving to UP square triggers JUMP
+  actionsDispatched = [];
+  controller.reset();
+  controller.process({ detected: true, confidence: 0.9, palmCenter: { x: 0.50, y: 0.50 } }, 2000);
+  controller.process({ detected: true, confidence: 0.9, palmCenter: { x: 0.50, y: 0.20 } }, 2100);
+  assert(actionsDispatched.includes(GameActions.JUMP),
+    'Moving hand to Up Square triggers JUMP');
+
+  // Test that moving to DOWN square triggers SLIDE
+  actionsDispatched = [];
+  controller.process({ detected: true, confidence: 0.9, palmCenter: { x: 0.50, y: 0.50 } }, 2600); // return to center
+  controller.process({ detected: true, confidence: 0.9, palmCenter: { x: 0.50, y: 0.80 } }, 3100);
+  assert(actionsDispatched.includes(GameActions.SLIDE),
+    'Moving hand to Down Square triggers SLIDE');
 }
 
 // -----------------------------------------------------------------------------

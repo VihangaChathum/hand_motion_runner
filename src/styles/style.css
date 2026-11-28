@@ -1346,6 +1346,125 @@ html, body {
   backdrop-filter: blur(10px);
 }
 
+/* Live 9-Square HUD Badge */
+.cam-square-hud-badge {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  background: rgba(7, 10, 18, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid var(--cyan-primary);
+  border-radius: 24px;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.35);
+  pointer-events: none;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.square-badge-icon {
+  font-size: 1.4rem;
+  filter: drop-shadow(0 0 6px var(--cyan-primary));
+}
+
+.square-badge-details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.square-badge-details strong {
+  font-size: 0.85rem;
+  font-weight: 900;
+  letter-spacing: 1.2px;
+  color: #fff;
+}
+
+.square-badge-details small {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: var(--cyan-primary);
+}
+
+/* 3x3 Motion Control Grid (9 Squares) */
+.cam-9grid-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cam-9grid-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+}
+
+.grid-active-tag {
+  color: var(--cyan-primary);
+  font-weight: 900;
+}
+
+.cam-9grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.grid-square {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  transition: all 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.grid-square .sq-icon {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.grid-square .sq-name {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--text-dim);
+}
+
+.grid-square.active {
+  transform: scale(1.04);
+  border-color: var(--cyan-primary);
+  background: rgba(0, 240, 255, 0.22);
+  box-shadow: 0 0 16px var(--cyan-glow);
+}
+
+.grid-square.active .sq-name {
+  color: #fff;
+}
+
+.grid-square.sq-center.active {
+  border-color: #00ff88;
+  background: rgba(0, 255, 136, 0.22);
+  box-shadow: 0 0 16px rgba(0, 255, 136, 0.45);
+}
+
+.grid-square.sq-center.active .sq-name {
+  color: #00ff88;
+}
+
 /* Interactive 3-Lane Selector Strip */
 .cam-lane-strip {
   display: grid;

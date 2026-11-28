@@ -1,15 +1,14 @@
 /**
  * TrackingPanel.js
- * Dedicated Split-Screen Live Capture Hand Camera Interface.
- * Forms the entire human motion tracking half of the screen with:
- * - Edge-to-edge high-definition mirrored webcam live capture feed
- * - Real-time skeletal hand landmark tracking (21 joints, bones, palm reticle)
- * - Three vertical steering zone columns (Left, Center, Right) with live active glow
- * - Horizontal Jump ($Y < 0.35$) and Slide ($Y > 0.65$) threshold indicators
- * - Cyberpunk viewfinder HUD with crosshairs, corner brackets, and coordinate telemetry
- * - Interactive Lane Indicator tiles (LEFT, CENTER, RIGHT)
- * - Detected Gesture Action badge and confidence metrics
- * - Live camera activation, camera switcher, sensitivity controls, and swap sides button
+ * Dedicated Split-Screen Live Capture Hand Camera Interface with 3x3 (9-Square) Motion Control Grid.
+ *
+ * Screen is divided into 9 distinct squares:
+ * - [0, 0] UP-LEFT     | [0, 1] UP (JUMP)            | [0, 2] UP-RIGHT
+ * - [1, 0] LEFT (MOVE) | [1, 1] CENTER (NEUTRAL)     | [1, 2] RIGHT (MOVE)
+ * - [2, 0] DOWN-LEFT   | [2, 1] DOWN (SLIDE)         | [2, 2] DOWN-RIGHT
+ *
+ * Highlights the active square in real-time, displays live viewfinder HUD,
+ * renders 21 skeletal joints, neon bones, targeting reticle, and 3x3 telemetry grid.
  */
 
 export class TrackingPanel {
@@ -22,6 +21,15 @@ export class TrackingPanel {
     this.currentAction = 'RUNNING';
     this.controllerState = 'IDLE';
     this.isCameraActive = false;
+
+    // 9-Square tracking state
+    this.activeSquare = {
+      row: 1,
+      col: 1,
+      id: 'CENTER',
+      name: 'CENTER SQUARE (NEUTRAL)',
+      icon: '🎯'
+    };
 
     // Skeletal landmark connections (pairs of joint indices)
     this.CONNECTIONS = [
@@ -72,7 +80,7 @@ export class TrackingPanel {
         <!-- Live Mirrored Video Stream -->
         <video id="tp-video" class="cam-video" autoplay playsinline muted></video>
 
-        <!-- Overlay Canvas for Hand Skeleton & Lane Boundaries -->
+        <!-- Overlay Canvas for 9 Squares, Hand Skeleton & Targeting Reticle -->
         <canvas id="tp-canvas" class="cam-canvas"></canvas>
 
         <!-- Cyber Viewfinder Corner Brackets -->
@@ -81,26 +89,13 @@ export class TrackingPanel {
         <div class="cam-bracket bracket-bl"></div>
         <div class="cam-bracket bracket-br"></div>
 
-        <!-- Lane Steering Zone Headers -->
-        <div class="cam-zone-banner banner-left" id="zone-banner-left">
-          <span>◀ LEFT LANE</span>
-          <small>X &lt; 0.40</small>
-        </div>
-        <div class="cam-zone-banner banner-center" id="zone-banner-center">
-          <span>● CENTER LANE</span>
-          <small>0.40 - 0.60</small>
-        </div>
-        <div class="cam-zone-banner banner-right" id="zone-banner-right">
-          <span>RIGHT LANE ▶</span>
-          <small>X &gt; 0.60</small>
-        </div>
-
-        <!-- Jump & Slide Horizontal Threshold Markers -->
-        <div class="cam-threshold-tag tag-jump" id="tag-jump">
-          <span>▲ JUMP ZONE (Y &lt; 0.35)</span>
-        </div>
-        <div class="cam-threshold-tag tag-slide" id="tag-slide">
-          <span>▼ SLIDE ZONE (Y &gt; 0.65)</span>
+        <!-- Prominent Live 9-Square Identification HUD Badge -->
+        <div class="cam-square-hud-badge" id="tp-square-hud-badge">
+          <span class="square-badge-icon" id="tp-square-icon">🎯</span>
+          <div class="square-badge-details">
+            <strong id="tp-square-name">CENTER SQUARE (NEUTRAL)</strong>
+            <small id="tp-square-desc">RESTING POSITION &bull; RUNNER RUNS STEADY</small>
+          </div>
         </div>
 
         <!-- Floating Action Flash Badge -->
@@ -109,54 +104,81 @@ export class TrackingPanel {
           <span class="flash-text" id="tp-flash-text">RUNNING</span>
         </div>
 
-        <!-- Camera Standby / Activation Overlay (shown before webcam starts) -->
+        <!-- Camera Standby / Activation Overlay -->
         <div class="cam-standby-overlay" id="tp-standby-overlay">
           <div class="standby-card glass-panel">
             <div class="standby-icon">📷</div>
-            <h3 class="standby-title">LIVE HAND CAMERA INTERFACE</h3>
-            <p class="standby-desc">Control the 3D subway runner with your real hand movements captured through your laptop webcam.</p>
+            <h3 class="standby-title">9-SQUARE LIVE CAMERA TRACKING</h3>
+            <p class="standby-desc">The screen is divided into 9 squares. Place your hand in the Center Square to stay neutral. Move to Left/Right to steer, Up to jump, Down to slide!</p>
             <button id="btn-activate-camera" class="btn btn-primary btn-glow">
               <span>▶ START CAMERA FEED</span>
             </button>
             <div class="standby-hint">
-              <span>👈 Move Left</span> &bull; <span>🖐️ Center</span> &bull; <span>👉 Move Right</span> &bull; <span>👆 Jump</span> &bull; <span>👇 Slide</span>
+              <span>🎯 Center: Steady</span> &bull; <span>⬅️ Left: Turn</span> &bull; <span>➡️ Right: Turn</span> &bull; <span>⬆️ Up: Jump</span> &bull; <span>⬇️ Down: Slide</span>
             </div>
           </div>
         </div>
       </div>
 
-      <!-- 3. Bottom Telemetry & Steering Control Drawer -->
+      <!-- 3. Bottom Telemetry & 9-Square Control Drawer -->
       <div class="cam-telemetry-drawer">
-        <!-- Interactive 3-Lane Selector Strip -->
-        <div class="cam-lane-strip">
-          <div class="cam-lane-tile" id="tile-lane-left">
-            <span class="tile-arrow">◀</span>
-            <div class="tile-text">
-              <strong>LEFT LANE</strong>
-              <small>LANE -1</small>
-            </div>
+        <!-- 3x3 Motion Control Grid (9 Squares) -->
+        <div class="cam-9grid-container">
+          <div class="cam-9grid-caption">
+            <span>3×3 MOTION CONTROL GRID (9 SQUARES)</span>
+            <span class="grid-active-tag" id="tp-grid-active-tag">ACTIVE: CENTER [1, 1]</span>
           </div>
-          <div class="cam-lane-tile active" id="tile-lane-center">
-            <span class="tile-arrow">●</span>
-            <div class="tile-text">
-              <strong>CENTER LANE</strong>
-              <small>LANE 0</small>
+
+          <div class="cam-9grid">
+            <!-- Row 0: Top -->
+            <div class="grid-square" id="sq-0-0" title="Top-Left: Jump + Move Left">
+              <span class="sq-icon">↖️</span>
+              <span class="sq-name">JUMP + LEFT</span>
             </div>
-          </div>
-          <div class="cam-lane-tile" id="tile-lane-right">
-            <span class="tile-arrow">▶</span>
-            <div class="tile-text">
-              <strong>RIGHT LANE</strong>
-              <small>LANE +1</small>
+            <div class="grid-square" id="sq-0-1" title="Top-Center: Up Square (Jump)">
+              <span class="sq-icon">⬆️</span>
+              <span class="sq-name">▲ JUMP</span>
+            </div>
+            <div class="grid-square" id="sq-0-2" title="Top-Right: Jump + Move Right">
+              <span class="sq-icon">↗️</span>
+              <span class="sq-name">JUMP + RIGHT</span>
+            </div>
+
+            <!-- Row 1: Middle -->
+            <div class="grid-square" id="sq-1-0" title="Middle-Left: Left Square (Move Left)">
+              <span class="sq-icon">⬅️</span>
+              <span class="sq-name">◀ MOVE LEFT</span>
+            </div>
+            <div class="grid-square active sq-center" id="sq-1-1" title="Middle-Center: Center Square (Neutral Position)">
+              <span class="sq-icon">🎯</span>
+              <span class="sq-name">CENTER (NEUTRAL)</span>
+            </div>
+            <div class="grid-square" id="sq-1-2" title="Middle-Right: Right Square (Move Right)">
+              <span class="sq-icon">➡️</span>
+              <span class="sq-name">MOVE RIGHT ▶</span>
+            </div>
+
+            <!-- Row 2: Bottom -->
+            <div class="grid-square" id="sq-2-0" title="Bottom-Left: Slide + Move Left">
+              <span class="sq-icon">↙️</span>
+              <span class="sq-name">SLIDE + LEFT</span>
+            </div>
+            <div class="grid-square" id="sq-2-1" title="Bottom-Center: Down Square (Slide / Duck)">
+              <span class="sq-icon">⬇️</span>
+              <span class="sq-name">▼ SLIDE</span>
+            </div>
+            <div class="grid-square" id="sq-2-2" title="Bottom-Right: Slide + Move Right">
+              <span class="sq-icon">↘️</span>
+              <span class="sq-name">SLIDE + RIGHT</span>
             </div>
           </div>
         </div>
 
-        <!-- Hand Position Metrics & Status Row -->
+        <!-- Hand Coordinates & Telemetry Row -->
         <div class="cam-metrics-row">
           <div class="metric-gauge">
             <div class="gauge-header">
-              <span>STEERING (X)</span>
+              <span>HORIZONTAL (X)</span>
               <span id="metric-x-val">0.50</span>
             </div>
             <div class="gauge-track">
@@ -167,7 +189,7 @@ export class TrackingPanel {
 
           <div class="metric-gauge">
             <div class="gauge-header">
-              <span>ELEVATION (Y)</span>
+              <span>VERTICAL (Y)</span>
               <span id="metric-y-val">0.50</span>
             </div>
             <div class="gauge-track">
@@ -222,15 +244,20 @@ export class TrackingPanel {
     this.statusText = this.wrapper.querySelector('#tp-status-text');
     this.recDot = this.wrapper.querySelector('#tp-rec-dot');
 
-    this.zoneBannerLeft = this.wrapper.querySelector('#zone-banner-left');
-    this.zoneBannerCenter = this.wrapper.querySelector('#zone-banner-center');
-    this.zoneBannerRight = this.wrapper.querySelector('#zone-banner-right');
-    this.tagJump = this.wrapper.querySelector('#tag-jump');
-    this.tagSlide = this.wrapper.querySelector('#tag-slide');
+    this.squareBadge = this.wrapper.querySelector('#tp-square-hud-badge');
+    this.squareIcon = this.wrapper.querySelector('#tp-square-icon');
+    this.squareName = this.wrapper.querySelector('#tp-square-name');
+    this.squareDesc = this.wrapper.querySelector('#tp-square-desc');
+    this.gridActiveTag = this.wrapper.querySelector('#tp-grid-active-tag');
 
-    this.tileLaneLeft = this.wrapper.querySelector('#tile-lane-left');
-    this.tileLaneCenter = this.wrapper.querySelector('#tile-lane-center');
-    this.tileLaneRight = this.wrapper.querySelector('#tile-lane-right');
+    // Cache 3x3 grid cells
+    this.gridCells = [];
+    for (let r = 0; r < 3; r++) {
+      this.gridCells[r] = [];
+      for (let c = 0; c < 3; c++) {
+        this.gridCells[r][c] = this.wrapper.querySelector(`#sq-${r}-${c}`);
+      }
+    }
 
     this.actionFlash = this.wrapper.querySelector('#tp-action-flash');
     this.flashIcon = this.wrapper.querySelector('#tp-flash-icon');
@@ -356,8 +383,12 @@ export class TrackingPanel {
 
   /**
    * Main render update called each vision frame from Game.js
+   * @param {Object} detection - MediaPipe detection result
+   * @param {string} controllerState - IDLE, TRACKING, ACTION_TRIGGERED, LOST
+   * @param {number} currentLane - -1: Left, 0: Center, 1: Right
+   * @param {Object} activeSquare - { row, col, id, name, icon }
    */
-  render(detection, controllerState = 'IDLE', currentLane = 0, lastAction = null) {
+  render(detection, controllerState = 'IDLE', currentLane = 0, activeSquare = null) {
     this.controllerState = controllerState;
     this.currentLane = currentLane;
 
@@ -368,17 +399,29 @@ export class TrackingPanel {
       }
     }
 
-    // 1. Render Overlay Canvas (Skeleton, Bones, Reticle, Zones)
-    this.renderCanvas(detection);
+    const hasHand = detection && detection.detected && detection.palmCenter;
+    const px = hasHand ? detection.palmCenter.x : 0.5;
+    const py = hasHand ? detection.palmCenter.y : 0.5;
 
-    // 2. Update Interactive Lane Indicator Tiles
-    this.updateLaneTiles(currentLane);
+    // Compute active square row and col
+    let activeRow = 1;
+    let activeCol = 1;
+    if (hasHand) {
+      activeCol = px < 0.38 ? 0 : (px > 0.62 ? 2 : 1);
+      activeRow = py < 0.35 ? 0 : (py > 0.65 ? 2 : 1);
+    }
+
+    // 1. Render Overlay Canvas with 9 Squares, Bones, Skeleton & Target Reticle
+    this.renderCanvas(detection, activeRow, activeCol);
+
+    // 2. Update 3x3 Motion Grid Widget
+    this.update9Grid(hasHand ? activeRow : -1, hasHand ? activeCol : -1);
 
     // 3. Update Status Header
-    this.updateStatusHeader(controllerState, detection && detection.detected);
+    this.updateStatusHeader(controllerState, hasHand);
 
-    // 4. Update Position Metrics & Action Flash
-    if (detection && detection.detected && detection.palmCenter) {
+    // 4. Update Square HUD Badge & Action Flash
+    if (hasHand) {
       const pc = detection.palmCenter;
       const xPercent = Math.round(pc.x * 100);
       const yPercent = Math.round(pc.y * 100);
@@ -393,24 +436,28 @@ export class TrackingPanel {
       this.metricConfVal.textContent = `${confPercent}%`;
       this.metricConfBar.style.width = `${confPercent}%`;
 
-      // Highlight active zone banners
-      this.zoneBannerLeft.classList.toggle('active', pc.x < 0.40);
-      this.zoneBannerCenter.classList.toggle('active', pc.x >= 0.40 && pc.x <= 0.60);
-      this.zoneBannerRight.classList.toggle('active', pc.x > 0.60);
-      this.tagJump.classList.toggle('active', pc.y < 0.35);
-      this.tagSlide.classList.toggle('active', pc.y > 0.65);
+      // Update HUD Square Badge
+      this.updateSquareBadge(activeRow, activeCol);
 
-      // Determine active action
-      if (pc.y < 0.35) {
+      // Determine active action flash
+      if (activeRow === 0 && activeCol === 1) {
         this.flashAction('⬆️', 'JUMPING UP', 'flash-jump');
-      } else if (pc.y > 0.65) {
+      } else if (activeRow === 2 && activeCol === 1) {
         this.flashAction('⬇️', 'SLIDING DOWN', 'flash-slide');
-      } else if (pc.x < 0.40) {
+      } else if (activeRow === 1 && activeCol === 0) {
         this.flashAction('⬅️', 'STEERING LEFT', 'flash-left');
-      } else if (pc.x > 0.60) {
+      } else if (activeRow === 1 && activeCol === 2) {
         this.flashAction('➡️', 'STEERING RIGHT', 'flash-right');
-      } else {
-        this.flashAction('🏃', 'RUNNING CENTER', 'flash-run');
+      } else if (activeRow === 1 && activeCol === 1) {
+        this.flashAction('🎯', 'CENTER &bull; RUNNING STEADY', 'flash-center');
+      } else if (activeRow === 0 && activeCol === 0) {
+        this.flashAction('↖️', 'JUMP + LEFT', 'flash-jump');
+      } else if (activeRow === 0 && activeCol === 2) {
+        this.flashAction('↗️', 'JUMP + RIGHT', 'flash-jump');
+      } else if (activeRow === 2 && activeCol === 0) {
+        this.flashAction('↙️', 'SLIDE + LEFT', 'flash-slide');
+      } else if (activeRow === 2 && activeCol === 2) {
+        this.flashAction('↘️', 'SLIDE + RIGHT', 'flash-slide');
       }
     } else {
       this.metricXVal.textContent = '--';
@@ -418,17 +465,63 @@ export class TrackingPanel {
       this.metricConfVal.textContent = '0%';
       this.metricConfBar.style.width = '0%';
 
-      this.zoneBannerLeft.classList.remove('active');
-      this.zoneBannerCenter.classList.remove('active');
-      this.zoneBannerRight.classList.remove('active');
-      this.tagJump.classList.remove('active');
-      this.tagSlide.classList.remove('active');
+      if (this.squareIcon) this.squareIcon.textContent = '✋';
+      if (this.squareName) this.squareName.textContent = 'PLACE HAND IN CENTER';
+      if (this.squareDesc) this.squareDesc.textContent = 'AWAITING HAND TRACKING IN 3×3 GRID';
+      if (this.gridActiveTag) this.gridActiveTag.textContent = 'AWAITING HAND...';
 
-      this.flashAction('✋', 'SHOW HAND IN FRAME', 'flash-wait');
+      this.flashAction('✋', 'SHOW HAND IN CAMERA', 'flash-wait');
     }
   }
 
-  renderCanvas(detection) {
+  updateSquareBadge(row, col) {
+    if (!this.squareName || !this.squareDesc || !this.squareIcon) return;
+
+    const SQUARE_TITLES = [
+      [
+        { icon: '↖️', name: 'TOP-LEFT SQUARE', desc: 'JUMP + STEER LEFT' },
+        { icon: '⬆️', name: 'UP SQUARE (JUMP)', desc: 'RUNNER JUMPS OVER HURDLES' },
+        { icon: '↗️', name: 'TOP-RIGHT SQUARE', desc: 'JUMP + STEER RIGHT' }
+      ],
+      [
+        { icon: '⬅️', name: 'LEFT SQUARE', desc: 'RUNNER MOVES TO LEFT LANE' },
+        { icon: '🎯', name: 'CENTER SQUARE (NEUTRAL)', desc: 'HOME POSITION &bull; RUNNER RUNS STEADY' },
+        { icon: '➡️', name: 'RIGHT SQUARE', desc: 'RUNNER MOVES TO RIGHT LANE' }
+      ],
+      [
+        { icon: '↙️', name: 'BOTTOM-LEFT SQUARE', desc: 'SLIDE + STEER LEFT' },
+        { icon: '⬇️', name: 'DOWN SQUARE (SLIDE)', desc: 'RUNNER SLIDES UNDER PIPES' },
+        { icon: '↘️', name: 'BOTTOM-RIGHT SQUARE', desc: 'SLIDE + STEER RIGHT' }
+      ]
+    ];
+
+    const info = SQUARE_TITLES[row]?.[col] || SQUARE_TITLES[1][1];
+    this.squareIcon.textContent = info.icon;
+    this.squareName.textContent = info.name;
+    this.squareDesc.textContent = info.desc;
+
+    if (this.gridActiveTag) {
+      this.gridActiveTag.textContent = `ACTIVE: ${info.name.split(' (')[0]} [${row}, ${col}]`;
+    }
+  }
+
+  update9Grid(activeRow, activeCol) {
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const cell = this.gridCells[r]?.[c];
+        if (cell) {
+          const isActive = (r === activeRow && c === activeCol);
+          cell.classList.toggle('active', isActive);
+        }
+      }
+    }
+  }
+
+  /**
+   * Render Canvas Overlay:
+   * Draws the 9 Squares, dividers, active square glow, targeting laser, and 21 skeletal joints.
+   */
+  renderCanvas(detection, activeRow = -1, activeCol = -1) {
     if (!this.ctx || !this.feedMount) return;
     const rect = this.feedMount.getBoundingClientRect();
     const w = rect.width;
@@ -437,81 +530,157 @@ export class TrackingPanel {
     this.ctx.clearRect(0, 0, w, h);
 
     const hasHand = detection && detection.detected && detection.palmCenter;
-    const px = hasHand ? detection.palmCenter.x : 0.5;
 
-    // 1. Draw Tinted Steering Zone Columns
-    // Left Zone (0 to 40%)
-    if (hasHand && px < 0.40) {
-      this.ctx.fillStyle = 'rgba(255, 0, 85, 0.16)';
-      this.ctx.fillRect(0, 0, w * 0.40, h);
+    // Grid boundary coordinates on canvas
+    const x1 = w * 0.38;
+    const x2 = w * 0.62;
+    const y1 = h * 0.35;
+    const y2 = h * 0.65;
+
+    const colX = [0, x1, x2, w];
+    const rowY = [0, y1, y2, h];
+
+    // 1. Draw 9 Squares with subtle cyber frames and vibrant active square glow
+    const SQUARE_COLORS = [
+      [
+        { name: '↖️ JUMP + LEFT', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.22)' },
+        { name: '⬆️ JUMP SQUARE', color: '#ffd700', bg: 'rgba(255, 215, 0, 0.28)' },
+        { name: '↗️ JUMP + RIGHT', color: '#c084fc', bg: 'rgba(192, 132, 252, 0.22)' }
+      ],
+      [
+        { name: '⬅️ LEFT SQUARE', color: '#ff0055', bg: 'rgba(255, 0, 85, 0.24)' },
+        { name: '🎯 CENTER (NEUTRAL)', color: '#00ff88', bg: 'rgba(0, 255, 136, 0.22)' },
+        { name: '➡️ RIGHT SQUARE', color: '#00f0ff', bg: 'rgba(0, 240, 255, 0.24)' }
+      ],
+      [
+        { name: '↙️ SLIDE + LEFT', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.22)' },
+        { name: '⬇️ DOWN SQUARE', color: '#ff6b00', bg: 'rgba(255, 107, 0, 0.28)' },
+        { name: '↘️ SLIDE + RIGHT', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.22)' }
+      ]
+    ];
+
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const sx = colX[c];
+        const sy = rowY[r];
+        const sw = colX[c + 1] - sx;
+        const sh = rowY[r + 1] - sy;
+        const def = SQUARE_COLORS[r][c];
+        const isActive = (hasHand && r === activeRow && c === activeCol);
+
+        if (isActive) {
+          // Vibrant glowing fill
+          this.ctx.fillStyle = def.bg;
+          this.ctx.fillRect(sx, sy, sw, sh);
+
+          // Glowing border
+          this.ctx.strokeStyle = def.color;
+          this.ctx.lineWidth = 3.5;
+          this.ctx.shadowColor = def.color;
+          this.ctx.shadowBlur = 18;
+          this.ctx.strokeRect(sx + 2, sy + 2, sw - 4, sh - 4);
+          this.ctx.shadowBlur = 0;
+        } else {
+          // Faint resting square tint
+          if (r === 1 && c === 1) {
+            this.ctx.fillStyle = 'rgba(0, 255, 136, 0.05)';
+            this.ctx.fillRect(sx, sy, sw, sh);
+          } else {
+            this.ctx.fillStyle = 'rgba(255, 255, 255, 0.012)';
+            this.ctx.fillRect(sx, sy, sw, sh);
+          }
+        }
+
+        // Corner tick marks on each square
+        this.ctx.strokeStyle = isActive ? def.color : 'rgba(0, 240, 255, 0.35)';
+        this.ctx.lineWidth = isActive ? 2.5 : 1.5;
+        const tick = Math.min(12, Math.min(sw, sh) * 0.16);
+
+        // Top-left tick
+        this.ctx.beginPath();
+        this.ctx.moveTo(sx + 5, sy + 5 + tick);
+        this.ctx.lineTo(sx + 5, sy + 5);
+        this.ctx.lineTo(sx + 5 + tick, sy + 5);
+        this.ctx.stroke();
+
+        // Bottom-right tick
+        this.ctx.beginPath();
+        this.ctx.moveTo(sx + sw - 5 - tick, sy + sh - 5);
+        this.ctx.lineTo(sx + sw - 5, sy + sh - 5);
+        this.ctx.lineTo(sx + sw - 5, sy + sh - 5 - tick);
+        this.ctx.stroke();
+
+        // Cell Watermark Title
+        this.ctx.fillStyle = isActive ? '#ffffff' : 'rgba(255, 255, 255, 0.50)';
+        this.ctx.font = isActive ? 'bold 12px system-ui' : '10px system-ui';
+        this.ctx.textAlign = 'center';
+        this.ctx.fillText(def.name, sx + sw / 2, sy + sh / 2 + 4);
+      }
     }
 
-    // Center Zone (40% to 60%)
-    if (hasHand && px >= 0.40 && px <= 0.60) {
-      this.ctx.fillStyle = 'rgba(0, 240, 255, 0.12)';
-      this.ctx.fillRect(w * 0.40, 0, w * 0.20, h);
-    }
-
-    // Right Zone (60% to 100%)
-    if (hasHand && px > 0.60) {
-      this.ctx.fillStyle = 'rgba(255, 215, 0, 0.15)';
-      this.ctx.fillRect(w * 0.60, 0, w * 0.40, h);
-    }
-
-    // 2. Draw Lane Boundary Divider Lines
-    this.ctx.strokeStyle = 'rgba(0, 240, 255, 0.40)';
+    // 2. Draw 9-Square Grid Divider Lines
+    this.ctx.strokeStyle = 'rgba(0, 240, 255, 0.60)';
     this.ctx.lineWidth = 2.0;
     this.ctx.setLineDash([8, 6]);
 
-    // Left Lane Boundary Line
+    // Vertical Divider 1 & 2
     this.ctx.beginPath();
-    this.ctx.moveTo(w * 0.40, 0);
-    this.ctx.lineTo(w * 0.40, h);
+    this.ctx.moveTo(x1, 0);
+    this.ctx.lineTo(x1, h);
+    this.ctx.moveTo(x2, 0);
+    this.ctx.lineTo(x2, h);
     this.ctx.stroke();
 
-    // Right Lane Boundary Line
+    // Horizontal Divider 1 & 2
     this.ctx.beginPath();
-    this.ctx.moveTo(w * 0.60, 0);
-    this.ctx.lineTo(w * 0.60, h);
-    this.ctx.stroke();
-
-    // 3. Draw Jump and Slide Threshold Lines
-    this.ctx.strokeStyle = 'rgba(0, 255, 136, 0.45)';
-    this.ctx.beginPath();
-    this.ctx.moveTo(0, h * 0.35);
-    this.ctx.lineTo(w, h * 0.35);
-    this.ctx.stroke();
-
-    this.ctx.strokeStyle = 'rgba(255, 107, 0, 0.45)';
-    this.ctx.beginPath();
-    this.ctx.moveTo(0, h * 0.65);
-    this.ctx.lineTo(w, h * 0.65);
+    this.ctx.moveTo(0, y1);
+    this.ctx.lineTo(w, y1);
+    this.ctx.moveTo(0, y2);
+    this.ctx.lineTo(w, y2);
     this.ctx.stroke();
 
     this.ctx.setLineDash([]);
 
-    // If no hand detected, render subtle search crosshair in center
+    // If no hand detected, render center calibration reticle
     if (!detection || !detection.detected || !detection.landmarks) {
-      this.ctx.strokeStyle = 'rgba(0, 240, 255, 0.3)';
-      this.ctx.lineWidth = 1;
+      this.ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+      this.ctx.lineWidth = 1.5;
       this.ctx.beginPath();
-      this.ctx.arc(w / 2, h / 2, 36, 0, Math.PI * 2);
-      this.ctx.moveTo(w / 2 - 50, h / 2);
-      this.ctx.lineTo(w / 2 + 50, h / 2);
-      this.ctx.moveTo(w / 2, h / 2 - 50);
-      this.ctx.lineTo(w / 2, h / 2 + 50);
+      this.ctx.arc(w / 2, h / 2, 40, 0, Math.PI * 2);
+      this.ctx.moveTo(w / 2 - 55, h / 2);
+      this.ctx.lineTo(w / 2 + 55, h / 2);
+      this.ctx.moveTo(w / 2, h / 2 - 55);
+      this.ctx.lineTo(w / 2, h / 2 + 55);
       this.ctx.stroke();
 
       this.ctx.fillStyle = '#00f0ff';
       this.ctx.font = 'bold 13px system-ui';
       this.ctx.textAlign = 'center';
-      this.ctx.fillText('✋ PLACE HAND IN CAMERA VIEW', w / 2, h / 2 + 65);
+      this.ctx.fillText('✋ PLACE HAND IN CENTER SQUARE', w / 2, h / 2 + 65);
       return;
     }
 
     const landmarks = detection.landmarks;
     const toCanvasX = (rawX) => (1.0 - rawX) * w; // Mirrored coordinate matching video scaleX(-1)
     const toCanvasY = (rawY) => rawY * h;
+
+    // 3. Draw Laser Targeting Vector from Palm Center to Active Square Center
+    if (detection.palmCenter && activeRow >= 0 && activeCol >= 0) {
+      const pc = detection.palmCenter;
+      const screenX = pc.x * w;
+      const screenY = pc.y * h;
+      const targetSqCenterX = (colX[activeCol] + colX[activeCol + 1]) / 2;
+      const targetSqCenterY = (rowY[activeRow] + rowY[activeRow + 1]) / 2;
+
+      this.ctx.strokeStyle = SQUARE_COLORS[activeRow][activeCol].color;
+      this.ctx.lineWidth = 2.0;
+      this.ctx.setLineDash([5, 4]);
+      this.ctx.beginPath();
+      this.ctx.moveTo(screenX, screenY);
+      this.ctx.lineTo(targetSqCenterX, targetSqCenterY);
+      this.ctx.stroke();
+      this.ctx.setLineDash([]);
+    }
 
     // 4. Draw Hand Skeleton Bones
     this.ctx.strokeStyle = '#00f0ff';
@@ -597,23 +766,17 @@ export class TrackingPanel {
       this.ctx.fill();
 
       // Live Coordinates HUD Tag
-      this.ctx.fillStyle = 'rgba(7, 10, 18, 0.88)';
-      this.ctx.fillRect(screenX + 22, screenY - 14, 86, 24);
+      this.ctx.fillStyle = 'rgba(7, 10, 18, 0.90)';
+      this.ctx.fillRect(screenX + 22, screenY - 14, 96, 24);
       this.ctx.strokeStyle = '#00f0ff';
       this.ctx.lineWidth = 1;
-      this.ctx.strokeRect(screenX + 22, screenY - 14, 86, 24);
+      this.ctx.strokeRect(screenX + 22, screenY - 14, 96, 24);
 
       this.ctx.fillStyle = '#00f0ff';
       this.ctx.font = 'bold 11px system-ui';
       this.ctx.textAlign = 'left';
-      this.ctx.fillText(`X:${pc.x.toFixed(2)} Y:${pc.y.toFixed(2)}`, screenX + 28, screenY + 2);
+      this.ctx.fillText(`SQ:[${activeRow},${activeCol}] (${pc.x.toFixed(2)})`, screenX + 26, screenY + 2);
     }
-  }
-
-  updateLaneTiles(currentLane) {
-    if (this.tileLaneLeft) this.tileLaneLeft.classList.toggle('active', currentLane === -1);
-    if (this.tileLaneCenter) this.tileLaneCenter.classList.toggle('active', currentLane === 0);
-    if (this.tileLaneRight) this.tileLaneRight.classList.toggle('active', currentLane === 1);
   }
 
   updateStatusHeader(state, isDetected) {
@@ -627,14 +790,14 @@ export class TrackingPanel {
       this.statusText.textContent = 'RETURNING TO NEUTRAL';
     } else {
       this.statusBadge.className = 'cam-status-pill status-active';
-      this.statusText.textContent = 'HAND TRACKING LOCKED';
+      this.statusText.textContent = '9-SQUARE TRACKING ACTIVE';
     }
   }
 
   flashAction(icon, text, styleClass) {
     if (!this.actionFlash) return;
     this.flashIcon.textContent = icon;
-    this.flashText.textContent = text;
+    this.flashText.innerHTML = text;
     this.actionFlash.className = `cam-action-flash ${styleClass || ''}`;
   }
 
