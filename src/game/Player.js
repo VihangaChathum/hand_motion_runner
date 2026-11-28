@@ -282,6 +282,7 @@ export class Player {
 
     this.dogRoot = new THREE.Group();
     this.dogRoot.position.set(0, 0.55, 0);
+    this.dogRoot.rotation.y = Math.PI; // Rotate 180 degrees so dog faces forward down the tracks
     this.mesh.add(this.dogRoot);
 
     // Torso / Ribcage
@@ -452,6 +453,7 @@ export class Player {
 
     this.catRoot = new THREE.Group();
     this.catRoot.position.set(0, 0.45, 0);
+    this.catRoot.rotation.y = Math.PI; // Rotate 180 degrees so cat faces forward down the tracks
     this.mesh.add(this.catRoot);
 
     // Torso / Spine
@@ -618,6 +620,13 @@ export class Player {
     this.isDead = false;
     this.runAnimTime = 0;
     this.endSlide();
+    if (this.characterType === 'dog' && this.dogRoot) {
+      this.dogRoot.rotation.set(0, Math.PI, 0);
+      this.dogRoot.position.set(0, 0.55, 0);
+    } else if (this.characterType === 'cat' && this.catRoot) {
+      this.catRoot.rotation.set(0, Math.PI, 0);
+      this.catRoot.position.set(0, 0.45, 0);
+    }
     this.updateBoundingBox();
   }
 
