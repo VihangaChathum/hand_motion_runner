@@ -45,6 +45,14 @@ export class MainMenu {
             </div>
           </button>
 
+          <button id="btn-character-select" class="btn btn-secondary btn-char-select">
+            <span class="btn-icon" id="menu-char-icon">🏃</span>
+            <div class="btn-text">
+              <span class="btn-heading">SELECT CHARACTER</span>
+              <span class="btn-subheading" id="menu-char-name">Runner: Alex (Human Athlete)</span>
+            </div>
+          </button>
+
           <div class="menu-row">
             <button id="btn-how-to-play" class="btn btn-ghost">
               <span>📖 How to Play</span>
@@ -116,6 +124,13 @@ export class MainMenu {
       if (this.callbacks.onPlayKeyboard) this.callbacks.onPlayKeyboard();
     });
 
+    const charSelect = this.element.querySelector('#btn-character-select');
+    if (charSelect) {
+      charSelect.addEventListener('click', () => {
+        if (this.callbacks.onOpenCharacterSelect) this.callbacks.onOpenCharacterSelect();
+      });
+    }
+
     howTo.addEventListener('click', () => {
       howToModal.classList.remove('hidden');
     });
@@ -132,6 +147,23 @@ export class MainMenu {
   updateHighScore(score) {
     const el = this.element.querySelector('#menu-high-score');
     if (el) el.textContent = score.toLocaleString();
+  }
+
+  updateCharacterDisplay(type) {
+    const iconEl = this.element.querySelector('#menu-char-icon');
+    const nameEl = this.element.querySelector('#menu-char-name');
+    if (!iconEl || !nameEl) return;
+
+    if (type === 'dog') {
+      iconEl.textContent = '🐕';
+      nameEl.textContent = 'Runner: Buddy (Golden Hound)';
+    } else if (type === 'cat') {
+      iconEl.textContent = '🐈';
+      nameEl.textContent = 'Runner: Luna (Shadow Feline)';
+    } else {
+      iconEl.textContent = '🏃';
+      nameEl.textContent = 'Runner: Alex (Human Athlete)';
+    }
   }
 
   show() {

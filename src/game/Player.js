@@ -1,12 +1,21 @@
 /**
  * Player.js
- * Realistic, Natural Human Runner Character with authentic human proportions,
- * articulated joints (hips, knees, ankles, shoulders, elbows, wrists, neck),
- * natural biomechanical running gait (knee flexion, arm pumping, pelvic sway, torso counter-rotation),
- * athletic apparel, running sneakers, and dynamic collision bounding volumes.
+ * Multi-Character 3D Runner supporting:
+ * 1. 🏃 HUMAN RUNNER: Realistic athletic human sprinter with biomechanical gait
+ * 2. 🐕 DOG RUNNER: Playful golden retriever with fast 4-legged gallop, floppy ears & wagging tail
+ * 3. 🐈 CAT RUNNER: Sleek agile feline with supple bounding strides, pointed ears & swishing tail
+ *
+ * Full lane interpolation, realistic parabolic jump arcs, low aerodynamic slides,
+ * dynamic soft ground shadows, and precise collision bounding boxes.
  */
 
 import * as THREE from 'three';
+
+export const CharacterTypes = Object.freeze({
+  HUMAN: 'human',
+  DOG: 'dog',
+  CAT: 'cat'
+});
 
 export class Player {
   constructor(scene) {
@@ -34,7 +43,17 @@ export class Player {
     this.runAnimTime = 0;
     this.isDead = false;
 
-    // Bounding Box for collisions (Human proportions: ~1.85m tall)
+    // Active character type (default loaded from storage if available)
+    let savedChar = 'human';
+    try {
+      const stored = localStorage.getItem('motion_runner_character');
+      if (stored && ['human', 'dog', 'cat'].includes(stored)) {
+        savedChar = stored;
+      }
+    } catch (e) {}
+    this.characterType = savedChar;
+
+    // Bounding Box for collisions
     this.box = new THREE.Box3();
     this.normalBoxSize = new THREE.Vector3(1.1, 2.1, 1.0);
     this.slideBoxSize = new THREE.Vector3(1.1, 0.8, 1.5);
@@ -44,411 +63,550 @@ export class Player {
     this.mesh = new THREE.Group();
     this.mesh.position.set(0, 0, 0);
 
-    // Build anatomical natural human runner character
-    this.buildCharacter();
+    // Build selected character
+    this.setCharacter(this.characterType);
 
     this.scene.add(this.mesh);
   }
 
-  buildCharacter() {
-    // -------------------------------------------------------------
-    // Natural Materials with realistic PBR properties
-    // -------------------------------------------------------------
-    // Skin: Warm, natural human skin tone with soft micro-roughness
-    const skinMat = new THREE.MeshStandardMaterial({
-      color: 0xebaf88,
-      roughness: 0.65,
-      metalness: 0.05
-    });
+  setCharacter(type) {
+    if (!['human', 'dog', 'cat'].includes(type)) type = 'human';
+    this.characterType = type;
 
-    // Dark styled natural hair
-    const hairMat = new THREE.MeshStandardMaterial({
-      color: 0x241812,
-      roughness: 0.85,
-      metalness: 0.05
-    });
+    // Remove old children
+    while (this.mesh.children.length > 0) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
 
-    // Athletic technical running singlet / top (Vibrant electric cobalt with breathable weave)
-    const jerseyMat = new THREE.MeshStandardMaterial({
-      color: 0x0284c7, // Vivid athletic cyan-blue
-      roughness: 0.45,
-      metalness: 0.1
-    });
+    if (this.characterType === 'dog') {
+      this.buildDogCharacter();
+      this.normalBoxSize.set(1.1, 1.4, 1.4);
+      this.slideBoxSize.set(1.1, 0.65, 1.6);
+    } else if (this.characterType === 'cat') {
+      this.buildCatCharacter();
+      this.normalBoxSize.set(1.0, 1.3, 1.3);
+      this.slideBoxSize.set(1.0, 0.55, 1.5);
+    } else {
+      this.buildHumanCharacter();
+      this.normalBoxSize.set(1.1, 2.1, 1.0);
+      this.slideBoxSize.set(1.1, 0.8, 1.5);
+    }
 
-    // Jersey trim & reflective accents
-    const jerseyTrimMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      roughness: 0.25,
-      metalness: 0.3
-    });
+    // Build Ground Shadow
+    this.buildGroundShadow();
+    this.updateBoundingBox();
+  }
 
-    // Athletic compression running shorts (Dark charcoal slate)
-    const shortsMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.6,
-      metalness: 0.05
-    });
-
-    // Running sneaker mesh upper (High-contrast bright crimson / coral)
-    const shoeUpperMat = new THREE.MeshStandardMaterial({
-      color: 0xf43f5e,
-      roughness: 0.4
-    });
-
-    // Sneaker thick foam midsole (Clean cushioned white)
-    const shoeSoleMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.35,
-      metalness: 0.05
-    });
-
-    // Rubber sneaker outsole tread
-    const shoeTreadMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.8
-    });
-
-    // Aerodynamic sports wrap sunglasses (Sleek mirrored iridium)
-    const sunglassFrameMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.2,
-      metalness: 0.8
-    });
-    const sunglassLensMat = new THREE.MeshStandardMaterial({
-      color: 0x06b6d4, // Cyan iridescent mirrored sheen
-      roughness: 0.05,
-      metalness: 0.95
-    });
-
-    // -------------------------------------------------------------
-    // Pelvis & Root Hierarchy
-    // -------------------------------------------------------------
-    // The pelvis acts as the biomechanical root of human gait
-    this.pelvisGroup = new THREE.Group();
-    this.pelvisGroup.position.y = 1.02; // Hip center at ~1.02m height
-    this.mesh.add(this.pelvisGroup);
-
-    // Pelvis mesh (running shorts waist & hips)
-    const pelvisGeo = new THREE.CylinderGeometry(0.24, 0.21, 0.22, 16);
-    const pelvisMesh = new THREE.Mesh(pelvisGeo, shortsMat);
-    pelvisMesh.position.y = 0;
-    pelvisMesh.castShadow = true;
-    this.pelvisGroup.add(pelvisMesh);
-
-    // Shorts leg cuffs
-    const cuffGeo = new THREE.CylinderGeometry(0.125, 0.12, 0.12, 16);
-    const leftCuff = new THREE.Mesh(cuffGeo, shortsMat);
-    leftCuff.position.set(-0.13, -0.12, 0);
-    this.pelvisGroup.add(leftCuff);
-
-    const rightCuff = new THREE.Mesh(cuffGeo, shortsMat);
-    rightCuff.position.set(0.13, -0.12, 0);
-    this.pelvisGroup.add(rightCuff);
-
-    // -------------------------------------------------------------
-    // Torso (Spine, Ribcage & Shoulders)
-    // -------------------------------------------------------------
-    this.torsoGroup = new THREE.Group();
-    this.torsoGroup.position.set(0, 0.10, 0);
-    this.pelvisGroup.add(this.torsoGroup);
-
-    // Abdomen / Midsection (tapered waist)
-    const waistGeo = new THREE.CylinderGeometry(0.23, 0.21, 0.24, 16);
-    const waistMesh = new THREE.Mesh(waistGeo, jerseyMat);
-    waistMesh.position.y = 0.12;
-    waistMesh.castShadow = true;
-    this.torsoGroup.add(waistMesh);
-
-    // Chest & Ribcage (athletic V-taper broadening at shoulders)
-    const chestGeo = new THREE.CylinderGeometry(0.27, 0.23, 0.32, 16);
-    const chestMesh = new THREE.Mesh(chestGeo, jerseyMat);
-    chestMesh.position.y = 0.38;
-    chestMesh.scale.set(1.15, 1.0, 0.85); // Flatten slightly in depth for realistic human ribcage
-    chestMesh.castShadow = true;
-    this.torsoGroup.add(chestMesh);
-
-    // Reflective athletic racing stripes across jersey
-    const stripeGeo = new THREE.BoxGeometry(0.48, 0.04, 0.38);
-    const stripeMesh = new THREE.Mesh(stripeGeo, jerseyTrimMat);
-    stripeMesh.position.set(0, 0.42, 0);
-    this.torsoGroup.add(stripeMesh);
-
-    // Runner race bib number on chest
-    const bibGeo = new THREE.PlaneGeometry(0.24, 0.18);
-    const bibMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.3
-    });
-    const bibMesh = new THREE.Mesh(bibGeo, bibMat);
-    bibMesh.position.set(0, 0.36, -0.19);
-    bibMesh.rotation.y = Math.PI; // Facing forward (-Z in runner view)
-    this.torsoGroup.add(bibMesh);
-
-    // -------------------------------------------------------------
-    // Neck & Head
-    // -------------------------------------------------------------
-    this.neckGroup = new THREE.Group();
-    this.neckGroup.position.set(0, 0.54, 0);
-    this.torsoGroup.add(this.neckGroup);
-
-    // Neck cylinder
-    const neckGeo = new THREE.CylinderGeometry(0.09, 0.10, 0.14, 16);
-    const neckMesh = new THREE.Mesh(neckGeo, skinMat);
-    neckMesh.position.y = 0.07;
-    neckMesh.castShadow = true;
-    this.neckGroup.add(neckMesh);
-
-    // Head Group
-    this.headGroup = new THREE.Group();
-    this.headGroup.position.set(0, 0.16, 0);
-    this.neckGroup.add(this.headGroup);
-
-    // Anatomical head (rounded cranium tapering to jaw)
-    const headGeo = new THREE.SphereGeometry(0.18, 20, 20);
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
-    headMesh.scale.set(0.9, 1.15, 1.05); // Realistic human facial proportions
-    headMesh.position.y = 0.14;
-    headMesh.castShadow = true;
-    this.headGroup.add(headMesh);
-
-    // Styled athletic cropped hair (crown and sides)
-    const hairCrownGeo = new THREE.SphereGeometry(0.195, 18, 18, 0, Math.PI * 2, 0, Math.PI * 0.58);
-    const hairCrownMesh = new THREE.Mesh(hairCrownGeo, hairMat);
-    hairCrownMesh.scale.set(0.92, 1.12, 1.08);
-    hairCrownMesh.position.y = 0.17;
-    hairCrownMesh.castShadow = true;
-    this.headGroup.add(hairCrownMesh);
-
-    // Athletic runner headband
-    const bandGeo = new THREE.TorusGeometry(0.18, 0.025, 12, 24);
-    const bandMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.4
-    });
-    const bandMesh = new THREE.Mesh(bandGeo, bandMat);
-    bandMesh.rotation.x = Math.PI / 2;
-    bandMesh.scale.set(0.92, 1.05, 1.0);
-    bandMesh.position.y = 0.21;
-    this.headGroup.add(bandMesh);
-
-    // Wrap-around sports sunglasses
-    const sunglassFrameGeo = new THREE.BoxGeometry(0.32, 0.05, 0.14);
-    const sunglassFrame = new THREE.Mesh(sunglassFrameGeo, sunglassFrameMat);
-    sunglassFrame.position.set(0, 0.17, -0.14);
-    this.headGroup.add(sunglassFrame);
-
-    const sunglassLensGeo = new THREE.BoxGeometry(0.30, 0.045, 0.02);
-    const sunglassLens = new THREE.Mesh(sunglassLensGeo, sunglassLensMat);
-    sunglassLens.position.set(0, 0.17, -0.21);
-    this.headGroup.add(sunglassLens);
-
-    // -------------------------------------------------------------
-    // Articulated Upper Limbs (Shoulder -> Bicep -> Elbow -> Forearm -> Hand)
-    // -------------------------------------------------------------
-    const armRadius = 0.062;
-    const forearmRadius = 0.055;
-    const upperArmLength = 0.32;
-    const forearmLength = 0.30;
-
-    // Build Left Arm Hierarchy
-    this.leftShoulder = new THREE.Group();
-    this.leftShoulder.position.set(-0.31, 0.48, 0);
-    this.torsoGroup.add(this.leftShoulder);
-
-    // Shoulder cap joint
-    const shoulderCapGeo = new THREE.SphereGeometry(armRadius * 1.15, 14, 14);
-    const leftShoulderCap = new THREE.Mesh(shoulderCapGeo, jerseyMat);
-    this.leftShoulder.add(leftShoulderCap);
-
-    // Left Upper Arm (Bicep/Tricep)
-    const upperArmGeo = new THREE.CylinderGeometry(armRadius * 0.9, armRadius, upperArmLength, 14);
-    const leftUpperArm = new THREE.Mesh(upperArmGeo, skinMat);
-    leftUpperArm.position.y = -upperArmLength / 2;
-    leftUpperArm.castShadow = true;
-    this.leftShoulder.add(leftUpperArm);
-
-    // Left Elbow Joint (Child of shoulder, placed at bottom of upper arm)
-    this.leftElbow = new THREE.Group();
-    this.leftElbow.position.y = -upperArmLength;
-    this.leftShoulder.add(this.leftElbow);
-
-    const elbowJointGeo = new THREE.SphereGeometry(forearmRadius * 1.05, 12, 12);
-    const leftElbowJoint = new THREE.Mesh(elbowJointGeo, skinMat);
-    this.leftElbow.add(leftElbowJoint);
-
-    // Left Forearm
-    const forearmGeo = new THREE.CylinderGeometry(forearmRadius, forearmRadius * 0.85, forearmLength, 14);
-    const leftForearm = new THREE.Mesh(forearmGeo, skinMat);
-    leftForearm.position.y = -forearmLength / 2;
-    leftForearm.castShadow = true;
-    this.leftElbow.add(leftForearm);
-
-    // Left Hand (Curled athletic runner fist)
-    const fistGeo = new THREE.SphereGeometry(0.065, 14, 14);
-    const leftFist = new THREE.Mesh(fistGeo, skinMat);
-    leftFist.scale.set(0.85, 1.15, 1.25);
-    leftFist.position.set(0, -forearmLength - 0.04, 0);
-    leftFist.castShadow = true;
-    this.leftElbow.add(leftFist);
-
-    // Build Right Arm Hierarchy
-    this.rightShoulder = new THREE.Group();
-    this.rightShoulder.position.set(0.31, 0.48, 0);
-    this.torsoGroup.add(this.rightShoulder);
-
-    const rightShoulderCap = new THREE.Mesh(shoulderCapGeo, jerseyMat);
-    this.rightShoulder.add(rightShoulderCap);
-
-    const rightUpperArm = new THREE.Mesh(upperArmGeo, skinMat);
-    rightUpperArm.position.y = -upperArmLength / 2;
-    rightUpperArm.castShadow = true;
-    this.rightShoulder.add(rightUpperArm);
-
-    this.rightElbow = new THREE.Group();
-    this.rightElbow.position.y = -upperArmLength;
-    this.rightShoulder.add(this.rightElbow);
-
-    const rightElbowJoint = new THREE.Mesh(elbowJointGeo, skinMat);
-    this.rightElbow.add(rightElbowJoint);
-
-    const rightForearm = new THREE.Mesh(forearmGeo, skinMat);
-    rightForearm.position.y = -forearmLength / 2;
-    rightForearm.castShadow = true;
-    this.rightElbow.add(rightForearm);
-
-    const rightFist = new THREE.Mesh(fistGeo, skinMat);
-    rightFist.scale.set(0.85, 1.15, 1.25);
-    rightFist.position.set(0, -forearmLength - 0.04, 0);
-    rightFist.castShadow = true;
-    this.rightElbow.add(rightFist);
-
-    // Set natural runner default elbow bend (~85° forward flexion)
-    this.leftElbow.rotation.x = 1.45;
-    this.rightElbow.rotation.x = 1.45;
-    // Slight inward forearm cant
-    this.leftElbow.rotation.z = -0.18;
-    this.rightElbow.rotation.z = 0.18;
-
-    // -------------------------------------------------------------
-    // Articulated Lower Limbs (Hip -> Thigh -> Knee -> Calf/Shin -> Ankle -> Sneaker)
-    // -------------------------------------------------------------
-    const thighRadiusTop = 0.12;
-    const thighRadiusBottom = 0.095;
-    const thighLength = 0.46;
-    const shinRadiusTop = 0.09;
-    const shinRadiusBottom = 0.07;
-    const shinLength = 0.46;
-
-    // Left Leg
-    this.leftHip = new THREE.Group();
-    this.leftHip.position.set(-0.14, -0.10, 0);
-    this.pelvisGroup.add(this.leftHip);
-
-    // Left Thigh (Quadricep / Hamstring)
-    const thighGeo = new THREE.CylinderGeometry(thighRadiusTop, thighRadiusBottom, thighLength, 16);
-    const leftThigh = new THREE.Mesh(thighGeo, skinMat);
-    leftThigh.position.y = -thighLength / 2;
-    leftThigh.castShadow = true;
-    this.leftHip.add(leftThigh);
-
-    // Left Knee Joint (Child of Hip)
-    this.leftKnee = new THREE.Group();
-    this.leftKnee.position.y = -thighLength;
-    this.leftHip.add(this.leftKnee);
-
-    const kneeJointGeo = new THREE.SphereGeometry(shinRadiusTop * 1.05, 14, 14);
-    const leftKneeJoint = new THREE.Mesh(kneeJointGeo, skinMat);
-    this.leftKnee.add(leftKneeJoint);
-
-    // Left Shin & Calf (Gastrocnemius contour)
-    const shinGeo = new THREE.CylinderGeometry(shinRadiusTop, shinRadiusBottom, shinLength, 16);
-    const leftShin = new THREE.Mesh(shinGeo, skinMat);
-    leftShin.position.y = -shinLength / 2;
-    leftShin.castShadow = true;
-    this.leftKnee.add(leftShin);
-
-    // Left Ankle & Sneaker Foot
-    this.leftFoot = new THREE.Group();
-    this.leftFoot.position.set(0, -shinLength, 0);
-    this.leftKnee.add(this.leftFoot);
-    this.leftFoot.add(this.createRunningSneaker(shoeUpperMat, shoeSoleMat, shoeTreadMat));
-
-    // Right Leg
-    this.rightHip = new THREE.Group();
-    this.rightHip.position.set(0.14, -0.10, 0);
-    this.pelvisGroup.add(this.rightHip);
-
-    const rightThigh = new THREE.Mesh(thighGeo, skinMat);
-    rightThigh.position.y = -thighLength / 2;
-    rightThigh.castShadow = true;
-    this.rightHip.add(rightThigh);
-
-    this.rightKnee = new THREE.Group();
-    this.rightKnee.position.y = -thighLength;
-    this.rightHip.add(this.rightKnee);
-
-    const rightKneeJoint = new THREE.Mesh(kneeJointGeo, skinMat);
-    this.rightKnee.add(rightKneeJoint);
-
-    const rightShin = new THREE.Mesh(shinGeo, skinMat);
-    rightShin.position.y = -shinLength / 2;
-    rightShin.castShadow = true;
-    this.rightKnee.add(rightShin);
-
-    this.rightFoot = new THREE.Group();
-    this.rightFoot.position.set(0, -shinLength, 0);
-    this.rightKnee.add(this.rightFoot);
-    this.rightFoot.add(this.createRunningSneaker(shoeUpperMat, shoeSoleMat, shoeTreadMat));
-
-    // -------------------------------------------------------------
-    // Ground Shadow Blob Projector
-    // -------------------------------------------------------------
+  buildGroundShadow() {
     const shadowGeo = new THREE.PlaneGeometry(1.2, 1.6);
     const shadowMat = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
-      opacity: 0.40,
+      opacity: 0.38,
       depthWrite: false
     });
     this.shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
     this.shadowMesh.rotation.x = -Math.PI / 2;
     this.shadowMesh.position.y = 0.02;
-    this.scene.add(this.shadowMesh);
+    this.mesh.add(this.shadowMesh);
   }
 
-  createRunningSneaker(upperMat, soleMat, treadMat) {
-    const sneakerGroup = new THREE.Group();
+  // =========================================================================
+  // 1. HUMAN CHARACTER BUILDER
+  // =========================================================================
+  buildHumanCharacter() {
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xebaf88, roughness: 0.65, metalness: 0.05 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x241812, roughness: 0.85, metalness: 0.05 });
+    const jerseyMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.45, metalness: 0.1 });
+    const jerseyTrimMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.3 });
+    const shortsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6, metalness: 0.05 });
+    const shoeUpperMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.4 });
+    const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.05 });
+    const sunglassLensMat = new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.05, metalness: 0.95 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 });
 
-    // 1. Thick Cushioned Midsole (flared runner heel rocker)
-    const soleGeo = new THREE.BoxGeometry(0.17, 0.08, 0.36);
-    const soleMesh = new THREE.Mesh(soleGeo, soleMat);
-    soleMesh.position.set(0, 0.04, -0.05);
-    soleMesh.castShadow = true;
-    sneakerGroup.add(soleMesh);
+    // Pelvis
+    this.pelvisGroup = new THREE.Group();
+    this.pelvisGroup.position.y = 1.02;
+    this.mesh.add(this.pelvisGroup);
 
-    // 2. Beveled toe rocker wedge
-    const toeGeo = new THREE.CylinderGeometry(0.08, 0.085, 0.16, 12, 1, false, 0, Math.PI);
-    const toeMesh = new THREE.Mesh(toeGeo, soleMat);
-    toeMesh.rotation.z = Math.PI / 2;
-    toeMesh.rotation.y = -Math.PI / 2;
-    toeMesh.position.set(0, 0.05, -0.22);
-    sneakerGroup.add(toeMesh);
+    const pelvisGeo = new THREE.CylinderGeometry(0.24, 0.21, 0.22, 16);
+    const pelvisMesh = new THREE.Mesh(pelvisGeo, shortsMat);
+    pelvisMesh.castShadow = true;
+    this.pelvisGroup.add(pelvisMesh);
 
-    // 3. Sneaker Upper (aerodynamic mesh)
-    const upperGeo = new THREE.BoxGeometry(0.155, 0.11, 0.31);
-    const upperMesh = new THREE.Mesh(upperGeo, upperMat);
-    upperMesh.position.set(0, 0.11, -0.05);
-    upperMesh.castShadow = true;
-    sneakerGroup.add(upperMesh);
+    // Torso
+    this.torsoGroup = new THREE.Group();
+    this.torsoGroup.position.set(0, 0.10, 0);
+    this.pelvisGroup.add(this.torsoGroup);
 
-    // 4. Outsole Dark Traction Tread
-    const treadGeo = new THREE.BoxGeometry(0.175, 0.02, 0.37);
-    const treadMesh = new THREE.Mesh(treadGeo, treadMat);
-    treadMesh.position.set(0, 0.01, -0.05);
-    sneakerGroup.add(treadMesh);
+    const chestGeo = new THREE.CylinderGeometry(0.27, 0.22, 0.52, 16);
+    const chestMesh = new THREE.Mesh(chestGeo, jerseyMat);
+    chestMesh.position.y = 0.28;
+    chestMesh.scale.set(1.15, 1.0, 0.85);
+    chestMesh.castShadow = true;
+    this.torsoGroup.add(chestMesh);
 
-    return sneakerGroup;
+    const stripeGeo = new THREE.BoxGeometry(0.50, 0.04, 0.38);
+    const stripeMesh = new THREE.Mesh(stripeGeo, jerseyTrimMat);
+    stripeMesh.position.set(0, 0.38, 0);
+    this.torsoGroup.add(stripeMesh);
+
+    // Neck & Head
+    const neckGeo = new THREE.CylinderGeometry(0.08, 0.09, 0.12, 12);
+    const neckMesh = new THREE.Mesh(neckGeo, skinMat);
+    neckMesh.position.set(0, 0.58, 0);
+    this.torsoGroup.add(neckMesh);
+
+    this.headGroup = new THREE.Group();
+    this.headGroup.position.set(0, 0.70, 0);
+    this.torsoGroup.add(this.headGroup);
+
+    const headGeo = new THREE.SphereGeometry(0.14, 16, 14);
+    const headMesh = new THREE.Mesh(headGeo, skinMat);
+    headMesh.castShadow = true;
+    this.headGroup.add(headMesh);
+
+    const hairGeo = new THREE.SphereGeometry(0.145, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const hairMesh = new THREE.Mesh(hairGeo, hairMat);
+    hairMesh.position.set(0, 0.02, -0.01);
+    this.headGroup.add(hairMesh);
+
+    const glassesGeo = new THREE.BoxGeometry(0.22, 0.05, 0.12);
+    const glassesMesh = new THREE.Mesh(glassesGeo, sunglassLensMat);
+    glassesMesh.position.set(0, 0.02, 0.10);
+    this.headGroup.add(glassesMesh);
+
+    // Arms
+    const createArm = (isLeft) => {
+      const side = isLeft ? -1 : 1;
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.30, 0.46, 0);
+
+      const upperArmGeo = new THREE.CylinderGeometry(0.06, 0.055, 0.28, 12);
+      const upperArmMesh = new THREE.Mesh(upperArmGeo, skinMat);
+      upperArmMesh.position.y = -0.14;
+      shoulder.add(upperArmMesh);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.28;
+      shoulder.add(elbow);
+
+      const foreArmGeo = new THREE.CylinderGeometry(0.055, 0.048, 0.26, 12);
+      const foreArmMesh = new THREE.Mesh(foreArmGeo, skinMat);
+      foreArmMesh.position.y = -0.13;
+      elbow.add(foreArmMesh);
+
+      const handGeo = new THREE.SphereGeometry(0.05, 10, 8);
+      const handMesh = new THREE.Mesh(handGeo, skinMat);
+      handMesh.position.y = -0.27;
+      elbow.add(handMesh);
+
+      elbow.rotation.x = 1.45;
+      elbow.rotation.z = side * 0.18;
+      return { shoulder, elbow };
+    };
+
+    const leftArm = createArm(true);
+    this.leftShoulder = leftArm.shoulder;
+    this.leftElbow = leftArm.elbow;
+    this.torsoGroup.add(this.leftShoulder);
+
+    const rightArm = createArm(false);
+    this.rightShoulder = rightArm.shoulder;
+    this.rightElbow = rightArm.elbow;
+    this.torsoGroup.add(this.rightShoulder);
+
+    // Legs
+    const createLeg = (isLeft) => {
+      const side = isLeft ? -1 : 1;
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.13, -0.10, 0);
+
+      const thighGeo = new THREE.CylinderGeometry(0.095, 0.08, 0.44, 14);
+      const thighMesh = new THREE.Mesh(thighGeo, skinMat);
+      thighMesh.position.y = -0.22;
+      hip.add(thighMesh);
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.44;
+      hip.add(knee);
+
+      const shinGeo = new THREE.CylinderGeometry(0.075, 0.065, 0.42, 14);
+      const shinMesh = new THREE.Mesh(shinGeo, skinMat);
+      shinMesh.position.y = -0.21;
+      knee.add(shinMesh);
+
+      const foot = new THREE.Group();
+      foot.position.set(0, -0.42, 0.04);
+      knee.add(foot);
+
+      const shoeGeo = new THREE.BoxGeometry(0.12, 0.08, 0.26);
+      const shoeMesh = new THREE.Mesh(shoeGeo, shoeUpperMat);
+      shoeMesh.position.set(0, 0.04, 0.04);
+      foot.add(shoeMesh);
+
+      const soleGeo = new THREE.BoxGeometry(0.13, 0.03, 0.28);
+      const soleMesh = new THREE.Mesh(soleGeo, shoeSoleMat);
+      soleMesh.position.set(0, 0.01, 0.04);
+      foot.add(soleMesh);
+
+      return { hip, knee, foot };
+    };
+
+    const leftLeg = createLeg(true);
+    this.leftHip = leftLeg.hip;
+    this.leftKnee = leftLeg.knee;
+    this.leftFoot = leftLeg.foot;
+    this.pelvisGroup.add(this.leftHip);
+
+    const rightLeg = createLeg(false);
+    this.rightHip = rightLeg.hip;
+    this.rightKnee = rightLeg.knee;
+    this.rightFoot = rightLeg.foot;
+    this.pelvisGroup.add(this.rightHip);
   }
+
+  // =========================================================================
+  // 2. DOG RUNNER BUILDER (Buddy - Golden Hound)
+  // =========================================================================
+  buildDogCharacter() {
+    const furMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.70, metalness: 0.05 }); // Warm golden coat
+    const creamFurMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.75 }); // Cream chest/belly
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.4 }); // Dark nose & claws
+    const eyeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1, metalness: 0.5 }); // Dark glossy eyes
+    const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const tongueMat = new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.3 }); // Happy pink tongue
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0x00f0ff, roughness: 0.2, metalness: 0.8 }); // Cyan cyber collar
+    const tagMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.1, metalness: 0.9 }); // Shiny gold tag
+
+    this.dogRoot = new THREE.Group();
+    this.dogRoot.position.set(0, 0.55, 0);
+    this.mesh.add(this.dogRoot);
+
+    // Torso / Ribcage
+    this.dogBody = new THREE.Group();
+    this.dogRoot.add(this.dogBody);
+
+    const ribGeo = new THREE.CylinderGeometry(0.24, 0.22, 0.72, 16);
+    const ribMesh = new THREE.Mesh(ribGeo, furMat);
+    ribMesh.rotation.x = Math.PI / 2;
+    ribMesh.castShadow = true;
+    this.dogBody.add(ribMesh);
+
+    const chestAccentGeo = new THREE.CylinderGeometry(0.18, 0.16, 0.40, 16);
+    const chestAccent = new THREE.Mesh(chestAccentGeo, creamFurMat);
+    chestAccent.position.set(0, -0.06, 0.16);
+    chestAccent.rotation.x = Math.PI / 2;
+    this.dogBody.add(chestAccent);
+
+    // Neck & Head
+    this.dogNeck = new THREE.Group();
+    this.dogNeck.position.set(0, 0.16, 0.36);
+    this.dogBody.add(this.dogNeck);
+
+    const neckGeo = new THREE.CylinderGeometry(0.16, 0.19, 0.28, 14);
+    const neckMesh = new THREE.Mesh(neckGeo, furMat);
+    neckMesh.rotation.x = 0.40;
+    neckMesh.position.y = 0.10;
+    this.dogNeck.add(neckMesh);
+
+    // Collar & Gold Tag
+    const collarGeo = new THREE.TorusGeometry(0.18, 0.035, 8, 20);
+    const collarMesh = new THREE.Mesh(collarGeo, collarMat);
+    collarMesh.position.set(0, 0.08, 0.05);
+    collarMesh.rotation.x = Math.PI / 2 + 0.40;
+    this.dogNeck.add(collarMesh);
+
+    const tagGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.015, 12);
+    const tagMesh = new THREE.Mesh(tagGeo, tagMat);
+    tagMesh.position.set(0, 0.01, 0.22);
+    tagMesh.rotation.x = Math.PI / 2;
+    this.dogNeck.add(tagMesh);
+
+    // Dog Head
+    this.dogHead = new THREE.Group();
+    this.dogHead.position.set(0, 0.24, 0.10);
+    this.dogNeck.add(this.dogHead);
+
+    const craniumGeo = new THREE.BoxGeometry(0.28, 0.26, 0.28);
+    const craniumMesh = new THREE.Mesh(craniumGeo, furMat);
+    craniumMesh.castShadow = true;
+    this.dogHead.add(craniumMesh);
+
+    // Muzzle / Snout
+    const snoutGeo = new THREE.BoxGeometry(0.18, 0.14, 0.24);
+    const snoutMesh = new THREE.Mesh(snoutGeo, creamFurMat);
+    snoutMesh.position.set(0, -0.05, 0.22);
+    this.dogHead.add(snoutMesh);
+
+    // Nose Tip
+    const noseGeo = new THREE.BoxGeometry(0.08, 0.06, 0.06);
+    const noseMesh = new THREE.Mesh(noseGeo, darkMat);
+    noseMesh.position.set(0, 0.01, 0.34);
+    this.dogHead.add(noseMesh);
+
+    // Tongue
+    const tongueGeo = new THREE.BoxGeometry(0.08, 0.02, 0.10);
+    const tongueMesh = new THREE.Mesh(tongueGeo, tongueMat);
+    tongueMesh.position.set(0, -0.11, 0.26);
+    tongueMesh.rotation.x = 0.25;
+    this.dogHead.add(tongueMesh);
+
+    // Eyes
+    [-0.09, 0.09].forEach(side => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), eyeMat);
+      eye.position.set(side, 0.05, 0.14);
+      this.dogHead.add(eye);
+
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 6), eyeWhiteMat);
+      glint.position.set(side + 0.01, 0.06, 0.165);
+      this.dogHead.add(glint);
+    });
+
+    // Floppy Retriever Ears
+    this.dogEarL = new THREE.Group();
+    this.dogEarL.position.set(-0.16, 0.10, -0.02);
+    this.dogHead.add(this.dogEarL);
+    const earGeo = new THREE.BoxGeometry(0.06, 0.22, 0.12);
+    const earMeshL = new THREE.Mesh(earGeo, furMat);
+    earMeshL.position.set(0, -0.09, 0);
+    earMeshL.rotation.z = -0.18;
+    this.dogEarL.add(earMeshL);
+
+    this.dogEarR = new THREE.Group();
+    this.dogEarR.position.set(0.16, 0.10, -0.02);
+    this.dogHead.add(this.dogEarR);
+    const earMeshR = new THREE.Mesh(earGeo, furMat);
+    earMeshR.position.set(0, -0.09, 0);
+    earMeshR.rotation.z = 0.18;
+    this.dogEarR.add(earMeshR);
+
+    // 4 Articulated Legs
+    const createDogLeg = (x, z, isFront) => {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(x, -0.10, z);
+
+      const upperGeo = new THREE.CylinderGeometry(0.08, 0.065, 0.26, 12);
+      const upper = new THREE.Mesh(upperGeo, furMat);
+      upper.position.y = -0.13;
+      legGroup.add(upper);
+
+      const lower = new THREE.Group();
+      lower.position.y = -0.26;
+      legGroup.add(lower);
+
+      const lowerGeo = new THREE.CylinderGeometry(0.06, 0.05, 0.22, 12);
+      const lowerMesh = new THREE.Mesh(lowerGeo, creamFurMat);
+      lowerMesh.position.y = -0.11;
+      lower.add(lowerMesh);
+
+      const pawGeo = new THREE.BoxGeometry(0.10, 0.06, 0.14);
+      const paw = new THREE.Mesh(pawGeo, creamFurMat);
+      paw.position.set(0, -0.21, 0.03);
+      lower.add(paw);
+
+      return { legGroup, lower };
+    };
+
+    const fl = createDogLeg(-0.16, 0.24, true);
+    this.dogFrontL = fl.legGroup;
+    this.dogBody.add(this.dogFrontL);
+
+    const fr = createDogLeg(0.16, 0.24, true);
+    this.dogFrontR = fr.legGroup;
+    this.dogBody.add(this.dogFrontR);
+
+    const hl = createDogLeg(-0.15, -0.26, false);
+    this.dogHindL = hl.legGroup;
+    this.dogBody.add(this.dogHindL);
+
+    const hr = createDogLeg(0.15, -0.26, false);
+    this.dogHindR = hr.legGroup;
+    this.dogBody.add(this.dogHindR);
+
+    // Joyful Wagging Bushy Tail
+    this.dogTail = new THREE.Group();
+    this.dogTail.position.set(0, 0.14, -0.36);
+    this.dogBody.add(this.dogTail);
+
+    const tailGeo = new THREE.CylinderGeometry(0.05, 0.08, 0.40, 10);
+    const tailMesh = new THREE.Mesh(tailGeo, furMat);
+    tailMesh.position.set(0, 0.16, -0.14);
+    tailMesh.rotation.x = -0.70;
+    this.dogTail.add(tailMesh);
+  }
+
+  // =========================================================================
+  // 3. CAT RUNNER BUILDER (Luna - Shadow Feline)
+  // =========================================================================
+  buildCatCharacter() {
+    const catCoatMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55, metalness: 0.05 }); // Vibrant ginger coat
+    const catWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.60 }); // White bib & socks
+    const catEyeMat = new THREE.MeshBasicMaterial({ color: 0x10b981 }); // Radiant emerald green feline eyes
+    const catPupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 }); // Feline vertical slit
+    const catNoseMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.2 }); // Soft pink nose
+    const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xfecdd3, roughness: 0.4 });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0xa855f7, roughness: 0.2, metalness: 0.8 }); // Neon purple collar
+    const bellMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.1, metalness: 0.9 }); // Gold bell
+
+    this.catRoot = new THREE.Group();
+    this.catRoot.position.set(0, 0.45, 0);
+    this.mesh.add(this.catRoot);
+
+    // Torso / Spine
+    this.catBody = new THREE.Group();
+    this.catRoot.add(this.catBody);
+
+    const bodyGeo = new THREE.CylinderGeometry(0.18, 0.16, 0.64, 16);
+    const bodyMesh = new THREE.Mesh(bodyGeo, catCoatMat);
+    bodyMesh.rotation.x = Math.PI / 2;
+    bodyMesh.castShadow = true;
+    this.catBody.add(bodyMesh);
+
+    const bibGeo = new THREE.CylinderGeometry(0.12, 0.10, 0.32, 14);
+    const bibMesh = new THREE.Mesh(bibGeo, catWhiteMat);
+    bibMesh.position.set(0, -0.06, 0.15);
+    bibMesh.rotation.x = Math.PI / 2;
+    this.catBody.add(bibMesh);
+
+    // Neck & Collar
+    this.catNeck = new THREE.Group();
+    this.catNeck.position.set(0, 0.12, 0.30);
+    this.catBody.add(this.catNeck);
+
+    const neckGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.20, 12);
+    const neckMesh = new THREE.Mesh(neckGeo, catCoatMat);
+    neckMesh.rotation.x = 0.45;
+    neckMesh.position.y = 0.08;
+    this.catNeck.add(neckMesh);
+
+    const collarMesh = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.025, 8, 16), collarMat);
+    collarMesh.position.set(0, 0.05, 0.04);
+    collarMesh.rotation.x = Math.PI / 2 + 0.45;
+    this.catNeck.add(collarMesh);
+
+    const bellMesh = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), bellMat);
+    bellMesh.position.set(0, 0.00, 0.16);
+    this.catNeck.add(bellMesh);
+
+    // Cat Head
+    this.catHead = new THREE.Group();
+    this.catHead.position.set(0, 0.18, 0.08);
+    this.catNeck.add(this.catHead);
+
+    const skullGeo = new THREE.SphereGeometry(0.16, 16, 12);
+    const skullMesh = new THREE.Mesh(skullGeo, catCoatMat);
+    skullMesh.scale.set(1.0, 0.90, 0.95);
+    skullMesh.castShadow = true;
+    this.catHead.add(skullMesh);
+
+    // Cute Cat Muzzle
+    const muzzleGeo = new THREE.BoxGeometry(0.12, 0.08, 0.10);
+    const muzzleMesh = new THREE.Mesh(muzzleGeo, catWhiteMat);
+    muzzleMesh.position.set(0, -0.05, 0.14);
+    this.catHead.add(muzzleMesh);
+
+    const noseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.03), catNoseMat);
+    noseMesh.position.set(0, -0.02, 0.19);
+    this.catHead.add(noseMesh);
+
+    // Radiant Emerald Feline Eyes
+    [-0.07, 0.07].forEach(side => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), catEyeMat);
+      eye.position.set(side, 0.03, 0.13);
+      this.catHead.add(eye);
+
+      const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.05, 0.02), catPupilMat);
+      pupil.position.set(side, 0.03, 0.16);
+      this.catHead.add(pupil);
+    });
+
+    // Pointed Triangular Cat Ears
+    const earGeo = new THREE.ConeGeometry(0.08, 0.14, 4);
+    const earL = new THREE.Mesh(earGeo, catCoatMat);
+    earL.position.set(-0.10, 0.17, -0.02);
+    earL.rotation.set(-0.2, 0, 0.35);
+    this.catHead.add(earL);
+
+    const innerEarL = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.10, 4), innerEarMat);
+    innerEarL.position.set(-0.09, 0.16, 0.01);
+    innerEarL.rotation.set(-0.2, 0, 0.35);
+    this.catHead.add(innerEarL);
+
+    const earR = new THREE.Mesh(earGeo, catCoatMat);
+    earR.position.set(0.10, 0.17, -0.02);
+    earR.rotation.set(-0.2, 0, -0.35);
+    this.catHead.add(earR);
+
+    const innerEarR = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.10, 4), innerEarMat);
+    innerEarR.position.set(0.09, 0.16, 0.01);
+    innerEarR.rotation.set(-0.2, 0, -0.35);
+    this.catHead.add(innerEarR);
+
+    // 4 Articulated Feline Legs with White Paw Socks
+    const createCatLeg = (x, z) => {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(x, -0.08, z);
+
+      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.22, 10), catCoatMat);
+      upper.position.y = -0.11;
+      legGroup.add(upper);
+
+      const lower = new THREE.Group();
+      lower.position.y = -0.22;
+      legGroup.add(lower);
+
+      const lowerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.18, 10), catWhiteMat);
+      lowerMesh.position.y = -0.09;
+      lower.add(lowerMesh);
+
+      const paw = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.04, 0.11), catWhiteMat);
+      paw.position.set(0, -0.17, 0.02);
+      lower.add(paw);
+
+      return { legGroup, lower };
+    };
+
+    const fl = createCatLeg(-0.13, 0.20);
+    this.catFrontL = fl.legGroup;
+    this.catBody.add(this.catFrontL);
+
+    const fr = createCatLeg(0.13, 0.20);
+    this.catFrontR = fr.legGroup;
+    this.catBody.add(this.catFrontR);
+
+    const hl = createCatLeg(-0.12, -0.22);
+    this.catHindL = hl.legGroup;
+    this.catBody.add(this.catHindL);
+
+    const hr = createCatLeg(0.12, -0.22);
+    this.catHindR = hr.legGroup;
+    this.catBody.add(this.catHindR);
+
+    // Long Graceful Feline Tail (3 linked joints for fluid curves)
+    this.catTail = new THREE.Group();
+    this.catTail.position.set(0, 0.10, -0.30);
+    this.catBody.add(this.catTail);
+
+    const tailPart1 = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 0.26, 8), catCoatMat);
+    tailPart1.position.set(0, 0.10, -0.08);
+    tailPart1.rotation.x = -0.75;
+    this.catTail.add(tailPart1);
+
+    this.catTailMid = new THREE.Group();
+    this.catTailMid.position.set(0, 0.20, -0.16);
+    this.catTail.add(this.catTailMid);
+
+    const tailPart2 = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.035, 0.24, 8), catCoatMat);
+    tailPart2.position.set(0, 0.10, 0.05);
+    tailPart2.rotation.x = 0.50;
+    this.catTailMid.add(tailPart2);
+  }
+
+  // =========================================================================
+  // ACTIONS & KINEMATICS
+  // =========================================================================
 
   reset() {
     this.currentLane = 0;
@@ -493,7 +651,6 @@ export class Player {
 
   jump() {
     if (this.isDead || this.isJumping) return false;
-    // Cancel slide if jumping
     if (this.isSliding) {
       this.endSlide();
     }
@@ -504,7 +661,6 @@ export class Player {
 
   slide() {
     if (this.isDead) return false;
-    // Fast drop to ground if airborne
     if (this.isJumping) {
       this.isJumping = false;
       this.mesh.position.y = 0;
@@ -517,34 +673,54 @@ export class Player {
   endSlide() {
     this.isSliding = false;
     this.slideTimer = 0;
-    this.pelvisGroup.position.set(0, 1.02, 0);
-    this.pelvisGroup.rotation.set(0, 0, 0);
-    this.torsoGroup.position.set(0, 0.10, 0);
-    this.torsoGroup.rotation.set(0, 0, 0);
-    this.leftHip.rotation.set(0, 0, 0);
-    this.rightHip.rotation.set(0, 0, 0);
-    this.leftKnee.rotation.set(0, 0, 0);
-    this.rightKnee.rotation.set(0, 0, 0);
-    this.leftShoulder.rotation.set(0, 0, 0);
-    this.rightShoulder.rotation.set(0, 0, 0);
-    this.leftElbow.rotation.set(1.45, 0, -0.18);
-    this.rightElbow.rotation.set(1.45, 0, 0.18);
+
+    if (this.characterType === 'dog') {
+      if (this.dogRoot) this.dogRoot.position.set(0, 0.55, 0);
+      if (this.dogBody) this.dogBody.rotation.set(0, 0, 0);
+      if (this.dogFrontL) this.dogFrontL.rotation.set(0, 0, 0);
+      if (this.dogFrontR) this.dogFrontR.rotation.set(0, 0, 0);
+      if (this.dogHindL) this.dogHindL.rotation.set(0, 0, 0);
+      if (this.dogHindR) this.dogHindR.rotation.set(0, 0, 0);
+    } else if (this.characterType === 'cat') {
+      if (this.catRoot) this.catRoot.position.set(0, 0.45, 0);
+      if (this.catBody) this.catBody.rotation.set(0, 0, 0);
+      if (this.catFrontL) this.catFrontL.rotation.set(0, 0, 0);
+      if (this.catFrontR) this.catFrontR.rotation.set(0, 0, 0);
+      if (this.catHindL) this.catHindL.rotation.set(0, 0, 0);
+      if (this.catHindR) this.catHindR.rotation.set(0, 0, 0);
+    } else {
+      if (this.pelvisGroup) {
+        this.pelvisGroup.position.set(0, 1.02, 0);
+        this.pelvisGroup.rotation.set(0, 0, 0);
+      }
+      if (this.torsoGroup) {
+        this.torsoGroup.position.set(0, 0.10, 0);
+        this.torsoGroup.rotation.set(0, 0, 0);
+      }
+      if (this.leftHip) this.leftHip.rotation.set(0, 0, 0);
+      if (this.rightHip) this.rightHip.rotation.set(0, 0, 0);
+      if (this.leftKnee) this.leftKnee.rotation.set(0, 0, 0);
+      if (this.rightKnee) this.rightKnee.rotation.set(0, 0, 0);
+      if (this.leftShoulder) this.leftShoulder.rotation.set(0, 0, 0);
+      if (this.rightShoulder) this.rightShoulder.rotation.set(0, 0, 0);
+      if (this.leftElbow) this.leftElbow.rotation.set(1.45, 0, -0.18);
+      if (this.rightElbow) this.rightElbow.rotation.set(1.45, 0, 0.18);
+    }
   }
 
   update(delta, currentSpeed) {
     if (this.isDead) return;
 
-    // 1. Smooth Lane Interpolation
+    // 1. Smooth Lane Interpolation & Athletic Banking
     const targetX = this.targetLane * this.LANE_WIDTH;
     const diffX = targetX - this.mesh.position.x;
     this.mesh.position.x += diffX * Math.min(1.0, this.laneTransitionSpeed * delta);
 
-    // Natural athletic banking and lateral lean into lane transitions
     const bankAngle = -diffX * 0.14;
     this.mesh.rotation.z = bankAngle;
     this.mesh.rotation.y = -diffX * 0.08;
 
-    // 2. Handle Jump with realistic parabolic arc and airborne kinetics
+    // 2. Parabolic Jump Arc
     if (this.isJumping) {
       this.jumpTimer += delta;
       const progress = this.jumpTimer / this.jumpDuration;
@@ -554,144 +730,258 @@ export class Player {
         this.jumpTimer = 0;
         this.mesh.position.y = 0;
       } else {
-        // Parabolic vertical curve: 4 * h * p * (1 - p)
         this.mesh.position.y = this.jumpHeight * 4.0 * progress * (1.0 - progress);
       }
     } else {
       this.mesh.position.y = 0;
     }
 
-    // 3. Handle Slide (Authentic athletic baseball slide)
+    // 3. Handle Slide Duration
     if (this.isSliding) {
       this.slideTimer += delta;
       if (this.slideTimer >= this.slideDuration) {
         this.endSlide();
-      } else {
-        // Drop pelvis low to track surface and lean torso back
-        this.pelvisGroup.position.y = 0.40;
-        this.pelvisGroup.rotation.x = -Math.PI / 4; // ~45 deg backward slide lean
-
-        // Lead leg (right leg) extended straight forward skimming the track
-        this.rightHip.rotation.x = -Math.PI / 2.2;
-        this.rightKnee.rotation.x = 0.05;
-
-        // Trail leg (left leg) tucked neatly under hip
-        this.leftHip.rotation.x = -0.4;
-        this.leftKnee.rotation.x = 1.6;
-
-        // Arms thrown out for balance during slide
-        this.leftShoulder.rotation.x = 0.4;
-        this.rightShoulder.rotation.x = 0.4;
-        this.leftElbow.rotation.x = 0.8;
-        this.rightElbow.rotation.x = 0.8;
       }
     }
 
-    // 4. Natural Biomechanical Running Kinematics (when running on ground)
-    if (!this.isJumping && !this.isSliding) {
-      // Running cadence scales realistically with current track speed
-      this.runAnimTime += delta * (currentSpeed * 0.70);
-      const phase = this.runAnimTime;
+    // 4. Character-Specific Animation Dispatch
+    if (this.characterType === 'dog') {
+      this.animateDog(delta, currentSpeed);
+    } else if (this.characterType === 'cat') {
+      this.animateCat(delta, currentSpeed);
+    } else {
+      this.animateHuman(delta, currentSpeed);
+    }
 
-      // Leg swing cycles (opposite phases: Left = phase, Right = phase + PI)
-      const legSwingAmplitude = 0.75;
-      const leftHipAngle = Math.sin(phase) * legSwingAmplitude;
-      const rightHipAngle = Math.sin(phase + Math.PI) * legSwingAmplitude;
+    // 5. Update Dynamic Soft Ground Shadow
+    if (this.shadowMesh) {
+      this.shadowMesh.position.x = this.mesh.position.x;
+      this.shadowMesh.position.z = this.mesh.position.z;
+      const altitude = this.mesh.position.y;
+      const shadowScale = Math.max(0.35, 1.0 - altitude * 0.22);
+      this.shadowMesh.scale.set(shadowScale, shadowScale, shadowScale);
+      this.shadowMesh.material.opacity = Math.max(0.10, 0.38 - altitude * 0.12);
+    }
 
-      this.leftHip.rotation.x = leftHipAngle;
-      this.rightHip.rotation.x = rightHipAngle;
+    // 6. Update Bounding Box
+    this.updateBoundingBox();
+  }
 
-      // Real Human Knee Flexion:
-      // When the thigh swings backward into recovery/swing phase, the knee bends sharply
-      // backwards (up to 75 deg / 1.3 rad) to pull the heel under the glutes, then extends forward!
-      const leftKneeBend = Math.max(0, -Math.sin(phase)) * 1.30 + 0.12;
-      const rightKneeBend = Math.max(0, -Math.sin(phase + Math.PI)) * 1.30 + 0.12;
+  // --- Human Animation ---
+  animateHuman(delta, currentSpeed) {
+    if (!this.pelvisGroup || !this.torsoGroup) return;
 
-      this.leftKnee.rotation.x = leftKneeBend;
-      this.rightKnee.rotation.x = rightKneeBend;
-
-      // Ankle plantar/dorsiflexion for foot-strike realism
-      this.leftFoot.rotation.x = -Math.sin(phase) * 0.25;
-      this.rightFoot.rotation.x = -Math.sin(phase + Math.PI) * 0.25;
-
-      // Dynamic Arm Swing: Arms pump from the shoulder opposite to the legs
-      const armSwingAmplitude = 0.70;
-      this.leftShoulder.rotation.x = -Math.sin(phase) * armSwingAmplitude;
-      this.rightShoulder.rotation.x = -Math.sin(phase + Math.PI) * armSwingAmplitude;
-
-      // Natural variable elbow flexion during arm drive (tightens slightly at peak forward drive)
-      this.leftElbow.rotation.x = 1.45 + Math.sin(phase) * 0.25;
-      this.rightElbow.rotation.x = 1.45 + Math.sin(phase + Math.PI) * 0.25;
-
-      // Pelvis & Spine Dynamics:
-      // 1. Pelvis yaw rotation twisting slightly with hip drive
-      this.pelvisGroup.rotation.y = Math.sin(phase) * 0.08;
-
-      // 2. Torso counter-rotates to balance the pelvis yaw
-      this.torsoGroup.rotation.y = -Math.sin(phase) * 0.06;
-
-      // 3. Athletic forward sprint lean (~8.5 degrees)
-      this.torsoGroup.rotation.x = 0.15;
-
-      // 4. Natural double-bounce vertical bobbing (crests at mid-support, dips at contact)
-      const bobbing = Math.abs(Math.sin(phase)) * 0.09;
-      this.pelvisGroup.position.y = 1.02 + bobbing;
-
-      // 5. Subtle head stability (compensates slightly for torso bob)
-      this.headGroup.rotation.x = -0.08 - bobbing * 0.5;
-
+    if (this.isSliding) {
+      this.pelvisGroup.position.y = 0.40;
+      this.pelvisGroup.rotation.x = -Math.PI / 4;
+      this.rightHip.rotation.x = -Math.PI / 2.2;
+      this.rightKnee.rotation.x = 0.05;
+      this.leftHip.rotation.x = -0.4;
+      this.leftKnee.rotation.x = 1.6;
+      this.leftShoulder.rotation.x = 0.4;
+      this.rightShoulder.rotation.x = 0.4;
+      this.leftElbow.rotation.x = 0.8;
+      this.rightElbow.rotation.x = 0.8;
     } else if (this.isJumping) {
-      // Airborne athletic hurdle/jump pose:
-      // Knees tucked forward, arms raised outward for aerodynamic balance
       this.pelvisGroup.position.y = 1.02;
       this.torsoGroup.rotation.x = 0.20;
       this.leftHip.rotation.x = -0.55;
       this.rightHip.rotation.x = 0.35;
       this.leftKnee.rotation.x = 0.85;
       this.rightKnee.rotation.x = 1.10;
-
       this.leftShoulder.rotation.x = -0.95;
       this.rightShoulder.rotation.x = -0.80;
       this.leftElbow.rotation.x = 0.90;
       this.rightElbow.rotation.x = 0.90;
-    }
+    } else {
+      // Ground running kinematics
+      this.runAnimTime += delta * (currentSpeed * 0.70);
+      const phase = this.runAnimTime;
 
-    // 5. Update Dynamic Soft Shadow
-    if (this.shadowMesh) {
-      this.shadowMesh.position.x = this.mesh.position.x;
-      this.shadowMesh.position.z = this.mesh.position.z;
-      // Shrink and soften shadow with altitude
-      const altitude = this.mesh.position.y;
-      const shadowScale = Math.max(0.35, 1.0 - altitude * 0.22);
-      this.shadowMesh.scale.set(shadowScale, shadowScale, shadowScale);
-      this.shadowMesh.material.opacity = Math.max(0.10, 0.40 - altitude * 0.12);
-    }
+      const legAmp = 0.75;
+      this.leftHip.rotation.x = Math.sin(phase) * legAmp;
+      this.rightHip.rotation.x = Math.sin(phase + Math.PI) * legAmp;
 
-    // 6. Update Bounding Box for Precise Collision Detection
-    this.updateBoundingBox();
+      this.leftKnee.rotation.x = Math.max(0, -Math.sin(phase)) * 1.30 + 0.12;
+      this.rightKnee.rotation.x = Math.max(0, -Math.sin(phase + Math.PI)) * 1.30 + 0.12;
+
+      this.leftFoot.rotation.x = -Math.sin(phase) * 0.25;
+      this.rightFoot.rotation.x = -Math.sin(phase + Math.PI) * 0.25;
+
+      const armAmp = 0.70;
+      this.leftShoulder.rotation.x = -Math.sin(phase) * armAmp;
+      this.rightShoulder.rotation.x = -Math.sin(phase + Math.PI) * armAmp;
+
+      this.leftElbow.rotation.x = 1.45 + Math.sin(phase) * 0.25;
+      this.rightElbow.rotation.x = 1.45 + Math.sin(phase + Math.PI) * 0.25;
+
+      this.pelvisGroup.rotation.y = Math.sin(phase) * 0.08;
+      this.torsoGroup.rotation.y = -Math.sin(phase) * 0.06;
+      this.torsoGroup.rotation.x = 0.15;
+
+      const bobbing = Math.abs(Math.sin(phase)) * 0.09;
+      this.pelvisGroup.position.y = 1.02 + bobbing;
+      this.headGroup.rotation.x = -0.08 - bobbing * 0.5;
+    }
+  }
+
+  // --- Dog Animation ---
+  animateDog(delta, currentSpeed) {
+    if (!this.dogRoot || !this.dogBody) return;
+
+    if (this.isSliding) {
+      // Canine Low Belly Slide (streamlined flat crawl under obstacles)
+      this.dogRoot.position.y = 0.24;
+      this.dogBody.rotation.x = 0.12;
+      this.dogFrontL.rotation.x = -1.2;
+      this.dogFrontR.rotation.x = -1.2;
+      this.dogHindL.rotation.x = 1.1;
+      this.dogHindR.rotation.x = 1.1;
+      this.dogHead.rotation.x = -0.25;
+      this.dogTail.rotation.x = 0.15;
+    } else if (this.isJumping) {
+      // Canine Soaring Leap
+      this.dogRoot.position.y = 0.55;
+      this.dogBody.rotation.x = -0.22; // Back arches into leap
+      this.dogFrontL.rotation.x = -0.85; // Front paws forward
+      this.dogFrontR.rotation.x = -0.75;
+      this.dogHindL.rotation.x = 0.90; // Hind paws kicking back
+      this.dogHindR.rotation.x = 0.95;
+      this.dogTail.rotation.y = 0;
+      this.dogTail.rotation.x = -0.30;
+      this.dogHead.rotation.x = 0.20;
+    } else {
+      // 4-Legged Canine Gallop Running Gait
+      this.runAnimTime += delta * (currentSpeed * 0.85);
+      const phase = this.runAnimTime;
+
+      // Front vs Hind leg stride oscillation
+      const gallopAmp = 0.85;
+      this.dogFrontL.rotation.x = Math.sin(phase) * gallopAmp;
+      this.dogFrontR.rotation.x = Math.sin(phase + 0.5) * gallopAmp;
+      this.dogHindL.rotation.x = Math.sin(phase + Math.PI) * gallopAmp;
+      this.dogHindR.rotation.x = Math.sin(phase + Math.PI + 0.5) * gallopAmp;
+
+      // Spine & Ribcage pitch flexion during gallop
+      this.dogBody.rotation.x = Math.sin(phase) * 0.12;
+
+      // Running vertical bounce
+      const bounce = Math.abs(Math.sin(phase)) * 0.08;
+      this.dogRoot.position.y = 0.55 + bounce;
+
+      // Joyful Tail Wagging (fast side-to-side wag)
+      this.dogTail.rotation.y = Math.sin(phase * 2.2) * 0.45;
+      this.dogTail.rotation.z = Math.cos(phase * 1.5) * 0.15;
+
+      // Floppy Ear bounce
+      this.dogEarL.rotation.z = -0.18 + Math.sin(phase) * 0.15;
+      this.dogEarR.rotation.z = 0.18 - Math.sin(phase) * 0.15;
+
+      // Head bobbing eagerly forward
+      this.dogHead.rotation.x = Math.sin(phase * 0.8) * 0.08;
+    }
+  }
+
+  // --- Cat Animation ---
+  animateCat(delta, currentSpeed) {
+    if (!this.catRoot || !this.catBody) return;
+
+    if (this.isSliding) {
+      // Feline Prowl Slide (low sleek flat pounce under hazard beams)
+      this.catRoot.position.y = 0.18;
+      this.catBody.rotation.x = 0.08;
+      this.catFrontL.rotation.x = -1.35;
+      this.catFrontR.rotation.x = -1.35;
+      this.catHindL.rotation.x = 1.15;
+      this.catHindR.rotation.x = 1.15;
+      this.catHead.rotation.x = -0.20;
+      this.catTail.rotation.y = 0.10;
+    } else if (this.isJumping) {
+      // Feline Arched Leap
+      this.catRoot.position.y = 0.45;
+      this.catBody.rotation.x = -0.28;
+      this.catFrontL.rotation.x = -0.95;
+      this.catFrontR.rotation.x = -0.90;
+      this.catHindL.rotation.x = 1.05;
+      this.catHindR.rotation.x = 1.10;
+      this.catTail.rotation.x = -0.40;
+      this.catHead.rotation.x = 0.25;
+    } else {
+      // Supple Feline Cheetah Sprint
+      this.runAnimTime += delta * (currentSpeed * 0.90);
+      const phase = this.runAnimTime;
+
+      const strideAmp = 0.80;
+      this.catFrontL.rotation.x = Math.sin(phase) * strideAmp;
+      this.catFrontR.rotation.x = Math.sin(phase + 0.4) * strideAmp;
+      this.catHindL.rotation.x = Math.sin(phase + Math.PI) * strideAmp;
+      this.catHindR.rotation.x = Math.sin(phase + Math.PI + 0.4) * strideAmp;
+
+      // Fluid spinal wave
+      this.catBody.rotation.x = Math.sin(phase) * 0.14;
+      this.catBody.rotation.y = Math.cos(phase * 0.5) * 0.06;
+
+      const catBounce = Math.abs(Math.sin(phase)) * 0.06;
+      this.catRoot.position.y = 0.45 + catBounce;
+
+      // Graceful sinusoidal tail swishing for balance
+      this.catTail.rotation.y = Math.sin(phase * 1.4) * 0.40;
+      this.catTailMid.rotation.y = Math.sin(phase * 1.4 + 0.8) * 0.35;
+      this.catHead.rotation.x = Math.sin(phase * 0.5) * 0.05;
+    }
   }
 
   updateBoundingBox() {
     const center = this.mesh.position.clone();
-    if (this.isSliding) {
-      // Low profile volume for sliding safely under overhead hazard beams
-      center.y += 0.45;
-      this.box.setFromCenterAndSize(center, this.slideBoxSize);
+
+    if (this.characterType === 'dog') {
+      if (this.isSliding) {
+        center.y += 0.30;
+        this.box.setFromCenterAndSize(center, this.slideBoxSize);
+      } else {
+        center.y += 0.65;
+        this.box.setFromCenterAndSize(center, this.normalBoxSize);
+      }
+    } else if (this.characterType === 'cat') {
+      if (this.isSliding) {
+        center.y += 0.25;
+        this.box.setFromCenterAndSize(center, this.slideBoxSize);
+      } else {
+        center.y += 0.60;
+        this.box.setFromCenterAndSize(center, this.normalBoxSize);
+      }
     } else {
-      // Full upright human runner bounding volume
-      center.y += 1.05;
-      this.box.setFromCenterAndSize(center, this.normalBoxSize);
+      if (this.isSliding) {
+        center.y += 0.45;
+        this.box.setFromCenterAndSize(center, this.slideBoxSize);
+      } else {
+        center.y += 1.05;
+        this.box.setFromCenterAndSize(center, this.normalBoxSize);
+      }
     }
   }
 
   triggerCrash() {
     this.isDead = true;
-    // Dramatic ragdoll tumble on collision
-    this.pelvisGroup.rotation.x = 1.1;
-    this.pelvisGroup.rotation.z = 0.7;
-    this.torsoGroup.rotation.y = 0.5;
-    this.leftHip.rotation.x = -0.9;
-    this.rightHip.rotation.x = 0.8;
+    if (this.characterType === 'dog') {
+      if (this.dogRoot) {
+        this.dogRoot.rotation.z = 1.0;
+        this.dogRoot.position.y = 0.15;
+      }
+    } else if (this.characterType === 'cat') {
+      if (this.catRoot) {
+        this.catRoot.rotation.z = 1.0;
+        this.catRoot.position.y = 0.12;
+      }
+    } else {
+      if (this.pelvisGroup) {
+        this.pelvisGroup.rotation.x = 1.1;
+        this.pelvisGroup.rotation.z = 0.7;
+      }
+      if (this.torsoGroup) {
+        this.torsoGroup.rotation.y = 0.5;
+      }
+    }
     this.mesh.position.y = 0.15;
   }
 }

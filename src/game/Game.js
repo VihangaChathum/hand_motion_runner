@@ -35,6 +35,7 @@ import { GameHUD } from '../ui/GameHUD.js';
 import { GameOver } from '../ui/GameOver.js';
 import { Settings } from '../ui/Settings.js';
 import { TrackingPanel } from '../ui/TrackingPanel.js';
+import { CharacterSelect } from '../ui/CharacterSelect.js';
 
 export class Game {
   constructor(canvasContainer, uiContainer, trackingContainer, hudContainer) {
@@ -73,6 +74,7 @@ export class Game {
     this.gameOver = null;
     this.settings = null;
     this.trackingPanel = null;
+    this.characterSelect = null;
 
     // Vision processing loop
     this.visionRafId = null;
@@ -156,26 +158,40 @@ export class Game {
         onCameraChange: async (deviceId) => {
           const videoEl = this.trackingPanel.getVideoElement();
           await this.cameraManager.startCamera(videoEl, deviceId);
-          if (this.trackingPanel?.startCameraFeed) {
-            this.trackingPanel.startCameraFeed();
+          if (this.trackingPanel && typeof this.trackingPanel.startCameraFeed === 'function') {
+            try {
+              this.trackingPanel.startCameraFeed();
+            } catch (feedErr) {
+              console.warn('[Game] Non-critical startCameraFeed notice:', feedErr);
+            }
           }
         }
       });
     }
 
-    // 2. Center Divider Swap Sides Button
+    // 2. Character Select Modal
+    this.characterSelect = new CharacterSelect(this.uiContainer, {
+      onSelect: (type) => this.setPlayerCharacter(type),
+      onClose: () => {}
+    });
+
+    // 3. Center Divider Swap Sides Button
     const btnCenterSwap = document.getElementById('btn-split-swap');
     if (btnCenterSwap) {
       btnCenterSwap.addEventListener('click', () => this.toggleSwapSides());
     }
 
-    // 3. Main Menu (Mounted over the Game Viewport side)
+    // 4. Main Menu (Mounted over the Game Viewport side)
     this.mainMenu = new MainMenu(this.hudContainer, {
       onPlayHand: () => this.startHandControlFlow(),
       onPlayKeyboard: () => this.startKeyboardRun(),
-      onOpenSettings: () => this.settings.show()
+      onOpenSettings: () => this.settings.show(),
+      onOpenCharacterSelect: () => this.characterSelect.show()
     });
     this.mainMenu.updateHighScore(this.scoreManager.highScore);
+    if (this.player) {
+      this.mainMenu.updateCharacterDisplay(this.player.characterType);
+    }
 
     // 4. Calibration Screen Modal
     this.calibrationScreen = new CalibrationScreen(this.uiContainer, {
@@ -228,6 +244,18 @@ export class Game {
     });
   }
 
+  setPlayerCharacter(type) {
+    if (this.player) {
+      this.player.setCharacter(type);
+    }
+    if (this.mainMenu) {
+      this.mainMenu.updateCharacterDisplay(type);
+    }
+    try {
+      localStorage.setItem('motion_runner_character', type);
+    } catch (e) {}
+  }
+
   toggleSwapSides() {
     const app = document.getElementById('app-container');
     if (app) {
@@ -251,8 +279,12 @@ export class Game {
       const trackingVideo = this.trackingPanel ? this.trackingPanel.getVideoElement() : null;
       if (trackingVideo) {
         await this.cameraManager.startCamera(trackingVideo);
-        if (this.trackingPanel?.startCameraFeed) {
-          this.trackingPanel.startCameraFeed();
+        if (this.trackingPanel && typeof this.trackingPanel.startCameraFeed === 'function') {
+          try {
+            this.trackingPanel.startCameraFeed();
+          } catch (feedErr) {
+            console.warn('[Game] Non-critical startCameraFeed notice:', feedErr);
+          }
         }
       }
 

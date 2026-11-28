@@ -50,6 +50,10 @@ export class TrackingPanel {
     this.createElements();
     this.bindEvents();
     this.setupResizeObserver();
+
+    // Bound camera feed controls
+    this.startCameraFeed = () => this.setCameraActive(true);
+    this.stopCameraFeed = () => this.setCameraActive(false);
   }
 
   createElements() {
