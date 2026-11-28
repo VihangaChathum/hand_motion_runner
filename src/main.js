@@ -8,7 +8,7 @@
 
 import { Game } from './game/Game.js';
 
-window.addEventListener('DOMContentLoaded', () => {
+function boot() {
   const canvasContainer = document.getElementById('game-canvas-container');
   const uiContainer = document.getElementById('ui-layer');
   const trackingContainer = document.getElementById('tracking-panel');
@@ -32,4 +32,10 @@ window.addEventListener('DOMContentLoaded', () => {
       </div>
     `;
   }
-});
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}

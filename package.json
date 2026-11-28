@@ -4,6 +4,7 @@
   "description": "3D Hand-Motion Controlled Endless Runner",
   "type": "module",
   "scripts": {
+    "start": "vite",
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
